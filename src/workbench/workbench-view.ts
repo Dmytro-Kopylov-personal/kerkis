@@ -53,6 +53,7 @@ function renderConcreteValue(val?: ConcreteValue): string {
 function renderStackColumn(
   symbolic: StackItem[],
   concrete: ConcreteValue[] | undefined,
+  highlightNewIds?: Set<string>,
 ): string {
   if (symbolic.length === 0) {
     return `<div class="stack-empty">(empty stack)</div>`;
@@ -62,11 +63,12 @@ function renderStackColumn(
     const sym = symbolic[i];
     const conc = concrete?.[i];
     const isTop = i === symbolic.length - 1;
+    const isNew = highlightNewIds?.has(sym.id) ?? false;
     const slotLabel = isTop ? "TOP" : `-${symbolic.length - 1 - i}`;
     cards.push(`
-      <div class="stack-card ${isTop ? "top" : ""}">
+      <div class="stack-card ${isTop ? "top" : ""} ${isNew ? "is-new" : ""}">
         <div class="stack-card-row">
-          <span class="stack-slot-tag">${slotLabel}</span>
+          <span class="stack-slot-tag">${slotLabel}${isNew ? ` <em class="new-badge">NEW</em>` : ""}</span>
           <span class="stack-ssa">${escapeHtml(sym.id)}</span>
           <span class="stack-type">${sym.type}</span>
         </div>
@@ -76,6 +78,73 @@ function renderStackColumn(
   }
   return cards.join("");
 }
+
+const WORD_REFERENCE_HTML = `
+  <div class="ref-panel-inner">
+    <div class="ref-head">
+      <div>
+        <strong>Kerkis Stage 1 · Quick Guide &amp; Word Reference</strong>
+        <span class="ref-sub">Stack effects read <code>( before -- after )</code> with the rightmost item on TOP.</span>
+      </div>
+      <button id="closeRefBtn" class="btn">Close (Esc)</button>
+    </div>
+
+    <div class="ref-howto">
+      <span><strong>1. Edit live</strong> in Pane 1 — typos keep the last working GPU shader alive.</span>
+      <span><strong>2. Click canvas</strong> in Pane 2 to pin the Pixel Probe crosshair (drag to paint in Ex 06–07).</span>
+      <span><strong>3. Scrub tokens</strong> with slider, pills, or <code>Alt+←/→</code> to inspect Pane 3 (Stack) &amp; Pane 4 (WGSL).</span>
+      <span><strong>4. Watch the Sparkline</strong> — tall bars mean deep stack; factor with <code>: NAME ... ;</code> to stay shallow.</span>
+    </div>
+
+    <div class="ref-grid">
+      <div class="ref-group">
+        <div class="ref-group-title">Inputs (Per-Pixel &amp; Global)</div>
+        <div class="ref-row"><code>X</code> <code>Y</code> <span>( -- f32 ) Normalized 0..1 pixel coords</span></div>
+        <div class="ref-row"><code>IX</code> <code>IY</code> <span>( -- f32 ) Integer pixel coords 0..511</span></div>
+        <div class="ref-row"><code>T</code> <code>DT</code> <span>( -- f32 ) Elapsed seconds &amp; frame delta</span></div>
+        <div class="ref-row"><code>FRAME</code> <span>( -- f32 ) Frame counter (0, 1, 2…)</span></div>
+        <div class="ref-row"><code>MX</code> <code>MY</code> <span>( -- f32 ) Mouse position 0..1</span></div>
+        <div class="ref-row"><code>MDOWN</code> <span>( -- bool ) True while mouse pressed</span></div>
+      </div>
+
+      <div class="ref-group">
+        <div class="ref-group-title">Stack Combinators (0 GPU Instructions)</div>
+        <div class="ref-row"><code>DUP</code> <span>( a -- a a ) Clone top</span></div>
+        <div class="ref-row"><code>DROP</code> <span>( a -- ) Discard top</span></div>
+        <div class="ref-row"><code>SWAP</code> <span>( a b -- b a ) Exchange top two</span></div>
+        <div class="ref-row"><code>OVER</code> <span>( a b -- a b a ) Copy 2nd to top</span></div>
+        <div class="ref-row"><code>ROT</code> <span>( a b c -- b c a ) Pull 3rd to top</span></div>
+        <div class="ref-row"><code>-ROT</code> <code>NIP</code> <code>TUCK</code> <code>2DUP</code> <span>Extra shuffles</span></div>
+        <div class="ref-row"><code>&gt;R</code> <code>R&gt;</code> <code>R@</code> <span>Stash/pop compile-time return stack</span></div>
+      </div>
+
+      <div class="ref-group">
+        <div class="ref-group-title">Math &amp; Branchless Algebra</div>
+        <div class="ref-row"><code>+</code> <code>-</code> <code>*</code> <code>/</code> <code>MOD</code> <span>Scalar or vector (broadcasts f32)</span></div>
+        <div class="ref-row"><code>SIN</code> <code>COS</code> <code>SQRT</code> <code>ABS</code> <code>NEG</code> <span>Unary math</span></div>
+        <div class="ref-row"><code>FLOOR</code> <code>FRACT</code> <code>SAT</code> <span>Rounding &amp; 0..1 clamp</span></div>
+        <div class="ref-row"><code>CLAMP</code> <span>( x lo hi -- y ) Bound x</span></div>
+        <div class="ref-row"><code>SMOOTHSTEP</code> <span>( e0 e1 x -- s ) Smooth 0..1 edge</span></div>
+        <div class="ref-row"><code>MIX</code> <span>( a b t -- val ) Linear blend</span></div>
+        <div class="ref-row"><code>SELECT</code> <span>( false true cond -- val ) Branchless pick</span></div>
+        <div class="ref-row"><code>&lt;</code> <code>&gt;</code> <code>=</code> <code>AND</code> <code>OR</code> <code>NOT</code> <span>Comparisons &amp; bools</span></div>
+        <div class="ref-row"><code>HASH</code> <span>( x y -- f32 ) Deterministic 0..1 noise</span></div>
+      </div>
+
+      <div class="ref-group">
+        <div class="ref-group-title">Vectors, Pixel I/O &amp; Factoring</div>
+        <div class="ref-row"><code>RGB</code> <span>( r g b -- vec4f ) Pack opaque color</span></div>
+        <div class="ref-row"><code>RGBA</code> <code>VEC2</code> <code>VEC3</code> <span>Vector constructors</span></div>
+        <div class="ref-row"><code>.R</code> <code>.G</code> <code>.B</code> <code>.A</code> <code>.X</code> <code>.Y</code> <span>Extract channel</span></div>
+        <div class="ref-row"><code>PX@</code> <span>( ix iy -- vec4f ) Read previous frame (wraps)</span></div>
+        <div class="ref-row"><code>PX!</code> <span>( vec4f -- ) Store output pixel</span></div>
+        <div class="ref-row"><code>: NAME ... ;</code> <span>Define reusable inlined word</span></div>
+        <div class="ref-row"><code>IF ... ELSE ... THEN</code> <span>Balanced conditional</span></div>
+        <div class="ref-row"><code>N 0 DO ... LOOP</code> <span>Bounded loop (<code>I</code> = index)</span></div>
+      </div>
+    </div>
+  </div>
+`;
 
 export interface WorkbenchController {
   mount: () => Promise<void>;
@@ -216,6 +285,9 @@ export function createWorkbenchView(
           ? `<div class="zero-cost-badge" style="color:var(--amber);border-color:rgba(230,168,62,0.4);background:rgba(230,168,62,0.1)">${escapeHtml(step.note)}</div>`
           : "";
 
+    const beforeIds = new Set(step.stackBefore.map((s) => s.id));
+    const newIds = new Set(step.stackAfter.filter((s) => !beforeIds.has(s.id)).map((s) => s.id));
+
     stackBody.innerHTML = `
       <div class="active-op-card">
         <div>
@@ -232,7 +304,7 @@ export function createWorkbenchView(
         <div class="stack-arrow">→</div>
         <div>
           <div class="stack-col-title">Stack After (${step.stackAfter.length})</div>
-          <div class="stack-list">${renderStackColumn(step.stackAfter, probeStep?.stackAfter)}</div>
+          <div class="stack-list">${renderStackColumn(step.stackAfter, probeStep?.stackAfter, newIds)}</div>
         </div>
       </div>
     `;
@@ -366,10 +438,11 @@ export function createWorkbenchView(
     initialized = true;
 
     toolbarContainer.innerHTML = `
-      <select id="lessonSelect" class="lesson-select"></select>
-      <button id="playBtn" class="btn primary">Pause</button>
-      <button id="stepFrameBtn" class="btn">Step</button>
-      <button id="resetBtn" class="btn">Reset</button>
+      <select id="lessonSelect" class="lesson-select" title="Choose a Stage 1 exercise"></select>
+      <button id="playBtn" class="btn primary" title="Pause or resume simulation">Pause</button>
+      <button id="stepFrameBtn" class="btn" title="Advance exactly 1 frame (great for Game of Life)">Step</button>
+      <button id="resetBtn" class="btn" title="Clear ping-pong buffers & reset clock">Reset</button>
+      <button id="refToggleBtn" class="btn" title="Open Forth word cheat sheet & Workbench guide">? Words</button>
       <div class="telemetry">
         <span><strong id="backendTag">...</strong></span>
         <span>FPS <strong id="fpsTag">0</strong></span>
@@ -378,6 +451,8 @@ export function createWorkbenchView(
     `;
 
     container.innerHTML = `
+      <div id="refDrawer" class="ref-drawer" hidden>${WORD_REFERENCE_HTML}</div>
+
       <section class="lesson-bar">
         <div class="lesson-meta">
           <div class="lesson-headline">
@@ -393,9 +468,10 @@ export function createWorkbenchView(
       <div class="grid">
         <section class="pane">
           <div class="pane-head">
-            <span>Forth Kernel &amp; Token Scrubber</span>
+            <span>1 · Forth Kernel &amp; Token Scrubber</span>
             <div class="pane-head-right"><span id="compileStatus"></span></div>
           </div>
+          <div class="pane-sub">Edit code live (typos keep last valid GPU shader running). Scrub tokens below or press <code>Alt+←/→</code>.</div>
           <div class="editor-wrap">
             <textarea id="codeEditor" class="code-input" spellcheck="false"></textarea>
             <div id="errorBanner" class="error-banner"></div>
@@ -406,7 +482,10 @@ export function createWorkbenchView(
                 <button id="stepNextBtn" class="btn" title="Next token (Alt+Right)">→</button>
                 <span id="stepCounter" class="step-counter">0 / 0</span>
               </div>
-              <div id="sparkline" class="sparkline" title="Stack depth at each token (click to jump)"></div>
+              <div class="sparkline-row">
+                <span class="spark-label" title="Height of each bar = data stack depth after that token">DEPTH</span>
+                <div id="sparkline" class="sparkline" title="Stack depth at each token (click any bar to jump)"></div>
+              </div>
               <div id="tokenStrip" class="token-strip"></div>
             </div>
           </div>
@@ -414,11 +493,12 @@ export function createWorkbenchView(
 
         <section class="pane">
           <div class="pane-head">
-            <span>Live Compute Canvas &amp; Pixel Probe</span>
+            <span>2 · Live Compute Canvas &amp; Pixel Probe</span>
             <div class="pane-head-right">
               <span id="probeReadout" class="probe-readout">Click canvas to probe pixel</span>
             </div>
           </div>
+          <div class="pane-sub">Click anywhere to pin the crosshair probe and inspect that single pixel's stack (drag to paint in Ex 06–07).</div>
           <div class="canvas-stage">
             <div id="canvasFrame" class="canvas-frame">
               <canvas id="gpuCanvas"></canvas>
@@ -429,17 +509,19 @@ export function createWorkbenchView(
 
         <section class="pane">
           <div class="pane-head">
-            <span>Visual Stack Inspector (Probed Pixel)</span>
+            <span>3 · Visual Stack Inspector (Probed Pixel)</span>
             <div class="pane-head-right"><span id="maxDepthTag"></span></div>
           </div>
+          <div class="pane-sub">Shows the probed pixel's private data stack right BEFORE and AFTER the active token (TOP = newest card).</div>
           <div id="stackBody" class="stack-body"></div>
         </section>
 
         <section class="pane">
           <div class="pane-head">
-            <span>Emitted SSA WGSL (Source-Mapped)</span>
+            <span>4 · Emitted SSA WGSL (Source-Mapped)</span>
             <div class="pane-head-right"><span id="wgslMeta"></span></div>
           </div>
+          <div class="pane-sub">Real WebGPU compute shader compiled from your Forth. Highlighted lines were emitted by the scrubbed token.</div>
           <div id="wgslBody" class="wgsl-body"></div>
         </section>
       </div>
@@ -449,6 +531,9 @@ export function createWorkbenchView(
     playBtn = toolbarContainer.querySelector("#playBtn")!;
     stepFrameBtn = toolbarContainer.querySelector("#stepFrameBtn")!;
     resetBtn = toolbarContainer.querySelector("#resetBtn")!;
+    const refToggleBtn = toolbarContainer.querySelector("#refToggleBtn") as HTMLButtonElement;
+    const refDrawer = container.querySelector("#refDrawer") as HTMLElement;
+    const closeRefBtn = container.querySelector("#closeRefBtn") as HTMLButtonElement;
     backendTag = toolbarContainer.querySelector("#backendTag")!;
     fpsTag = toolbarContainer.querySelector("#fpsTag")!;
     passTag = toolbarContainer.querySelector("#passTag")!;
@@ -490,6 +575,14 @@ export function createWorkbenchView(
 
     lessonSelect.addEventListener("change", () => void loadLesson(lessonSelect.value));
     codeEditor.addEventListener("input", () => void compileAndApply(codeEditor.value, false));
+
+    const toggleRef = (open?: boolean) => {
+      const next = open ?? refDrawer.hidden;
+      refDrawer.hidden = !next;
+      refToggleBtn.classList.toggle("primary", next);
+    };
+    refToggleBtn.addEventListener("click", () => toggleRef());
+    closeRefBtn.addEventListener("click", () => toggleRef(false));
 
     playBtn.addEventListener("click", async () => {
       running = !running;
@@ -550,6 +643,10 @@ export function createWorkbenchView(
 
     window.addEventListener("keydown", (e) => {
       if (!visible) return;
+      if (e.key === "Escape" && !refDrawer.hidden) {
+        toggleRef(false);
+        return;
+      }
       if (e.altKey && e.key === "ArrowLeft") {
         e.preventDefault();
         setStep(activeStepIndex - 1);

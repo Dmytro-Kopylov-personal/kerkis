@@ -17,12 +17,14 @@ async function boot() {
         </nav>
       </div>
       <div id="storyToolbar" class="story-toolbar">
+        <a href="#ch-00" class="ch-link">00 Basics</a>
         <a href="#ch-01" class="ch-link">01 Stack</a>
         <a href="#ch-02" class="ch-link">02 Pixels</a>
         <a href="#ch-03" class="ch-link">03 Juggling</a>
         <a href="#ch-04" class="ch-link">04 Factoring</a>
         <a href="#ch-05" class="ch-link">05 Branchless</a>
         <a href="#ch-06" class="ch-link">06 Ping-Pong</a>
+        <a href="#ch-07" class="ch-link">07 Engine</a>
       </div>
       <div id="wbToolbar" class="topbar-controls" hidden></div>
     </header>
