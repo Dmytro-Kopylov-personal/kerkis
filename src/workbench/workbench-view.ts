@@ -81,10 +81,10 @@ function renderStackColumn(
 
 const WORD_REFERENCE_HTML = `
   <div class="ref-panel-inner">
-    <div class="ref-head">
+      <div class="ref-head">
       <div>
         <strong>Kerkis Stage 1 · Quick Guide &amp; Word Reference</strong>
-        <span class="ref-sub">Stack effects read <code>( before -- after )</code> with the rightmost item on TOP.</span>
+        <span class="ref-sub">Think of <code>( before -- after )</code> like a TypeScript function signature (rightmost item is on TOP). <code>f32</code> = decimal number · <code>vec4f</code> = RGBA color <code>[0..1]</code>.</span>
       </div>
       <button id="closeRefBtn" class="btn">Close (Esc)</button>
     </div>
@@ -518,10 +518,10 @@ export function createWorkbenchView(
 
         <section class="pane">
           <div class="pane-head">
-            <span>4 · Emitted SSA WGSL (Source-Mapped)</span>
+            <span>4 · Generated GPU Shader (WGSL)</span>
             <div class="pane-head-right"><span id="wgslMeta"></span></div>
           </div>
-          <div class="pane-sub">Real WebGPU compute shader compiled from your Forth. Highlighted lines were emitted by the scrubbed token.</div>
+          <div class="pane-sub">The actual graphics-card code compiled from your Forth. Highlighted lines came from the scrubbed token.</div>
           <div id="wgslBody" class="wgsl-body"></div>
         </section>
       </div>

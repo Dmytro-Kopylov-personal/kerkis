@@ -79,18 +79,17 @@ export function createStoryView(
       <article class="story-column">
         <!-- PROLOGUE / HERO -->
         <header class="story-hero">
-          <div class="story-kicker">STAGE 1 MONOGRAPH · A GENTLE GUIDE TO FORTH, STACK MACHINES &amp; GPU COMPUTE</div>
+          <div class="story-kicker">STAGE 1 MONOGRAPH · FOR WEB DEVELOPERS CURIOUS ABOUT STACK MACHINES &amp; GPUS</div>
           <h1 class="story-title">Kerkis <span class="story-greek">κερκίς</span></h1>
           <p class="story-subtitle">
-            What happens when you take away local variables, garbage collection, objects, and
-            <code>if</code> statements — and run a tiny 1970s stack machine across 262,144 GPU threads at once?
+            What happens when you throw away <code>let</code>, objects, garbage collection, and
+            <code>if</code> statements — and run a tiny 1970s language on 262,144 graphics-card threads at once?
           </p>
           <p class="story-lead">
-            In ancient Greek, a <em>kerkis</em> is the shuttle slid across vertical warp threads on a loom.
-            This page is a calm, zero-prerequisites study monograph: we start from <em>"I have never heard of Forth
-            or a stack machine"</em> and build step by step to a live cellular automaton running on your graphics card.
-            Every demo on this page is real and interactive — and you can jump into the full 4-pane
-            <strong>Workbench</strong> whenever you want to take the controls.
+            In ancient Greek, a <em>kerkis</em> is the wooden shuttle slid across vertical warp threads on a loom.
+            This page is a friendly, zero-jargon interactive walkthrough: if you know basic JavaScript and CSS,
+            you already know enough to follow every single line. We start from <em>"I have never heard of Forth,
+            stack machines, or GPU shaders"</em> and work up to a live Game of Life running on your graphics card.
           </p>
           <div class="story-hero-actions">
             <a href="#ch-00" class="btn primary">Start From Zero (Ch. 00) ↓</a>
@@ -103,95 +102,90 @@ export function createStoryView(
           <div class="chapter-num">CHAPTER 00 · ZERO PREREQUISITES</div>
           <h2>What Even Is Forth — And What Is a Stack Machine?</h2>
           <p>
-            If you have never heard of <strong>Forth</strong>, you are in good company. It was invented around 1970
-            by astronomer and programmer Charles "Chuck" Moore to steer giant radio telescopes at Kitt Peak.
-            His computers had only a few kilobytes of memory — far too small for a conventional operating system,
-            compiler, and debugger. So he designed a language so radically minimal that the entire compiler,
-            interpreter, and runtime could fit in a couple thousand bytes.
+            If you have never heard of <strong>Forth</strong>, don't worry — almost nobody writes web apps in it.
+            It was invented around 1970 by astronomer Chuck Moore to control giant radio telescopes on computers
+            with only a few kilobytes of memory (smaller than a single modern PNG icon). He couldn't fit an OS,
+            a normal compiler, and a debugger into memory, so he invented a language so tiny that the whole thing
+            lived in a couple thousand bytes.
           </p>
           <p>
-            Despite its age, Forth's DNA is everywhere in modern computing. It flew on NASA deep-space missions
-            (including the Rosetta/Philae comet lander), booted Sun workstations and PowerPC Macs via Open Firmware,
-            and directly inspired <strong>PostScript</strong> (the language inside laser printers and PDFs).
-            More importantly, its execution model — the <strong>stack machine</strong> — powers
-            <strong>WebAssembly</strong>, the <strong>Java Virtual Machine (JVM)</strong>,
-            <strong>Python's bytecode VM</strong>, and <strong>Bitcoin Script</strong>.
+            Even if you never use Forth at work, its core idea — the <strong>stack machine</strong> — is hiding
+            underneath tools you use every day: <strong>WebAssembly</strong>, the <strong>JVM</strong>,
+            <strong>Python's bytecode engine</strong>, and <strong>PDF / PostScript</strong> are all stack machines
+            under the hood. Learning Forth is like putting on X-ray glasses for how computers execute code below JavaScript.
           </p>
 
           <div class="callout">
-            <div class="callout-title">The Core Mental Model: Plates vs. Mailboxes</div>
+            <div class="callout-title">The JavaScript Analogy: One Array, Only <code>.push()</code> and <code>.pop()</code></div>
             <p>
-              Most languages you use today (JavaScript, Python, Rust, C) feel like a wall of
-              <strong>labeled mailboxes</strong>: you put numbers into named boxes (<code>let a = 3; let b = 4;</code>)
-              and reach into whichever box you want by name.
+              In JavaScript or TypeScript, you store values in named variables (<code>const a = 3; const b = 4;</code>)
+              like labeled mailboxes — you can grab any variable by name whenever you want.
             </p>
             <p style="margin-bottom:0">
-              A <strong>stack machine</strong> throws away the mailboxes. Instead, imagine a spring-loaded
-              <strong>cafeteria plate dispenser</strong>. There are only two moves:
-              <strong>PUSH</strong> a new value onto the very top, or <strong>POP</strong> the top value(s) off.
-              You never name intermediate results — they just sit in order on top of the pile, waiting for the next operation.
+              Now imagine a bizarre constraint: <strong>no variables allowed.</strong> Instead, you get a single
+              JavaScript array called <code>stack</code> (like a spring-loaded cafeteria plate dispenser), and you are
+              only ever allowed to call <code>stack.push(value)</code> and <code>stack.pop()</code>.
+              Every value sits on top of the previous one until the next function pops it off.
             </p>
           </div>
 
-          <h3>Why Put the Operator at the End?</h3>
+          <h3>Why Put <code>+</code> and <code>*</code> at the End?</h3>
           <p>
-            In school math, you write <code>(3 + 4) * 2</code>. Notice how much hidden machinery that requires:
-            your brain (and a parser) has to know that <code>*</code> binds tighter than <code>+</code>,
-            and you need parentheses <code>( )</code> to override that rule.
+            In normal math (and JavaScript), you write <code>(3 + 4) * 2</code>. That needs parentheses and
+            operator-precedence rules so the computer knows whether to multiply or add first.
           </p>
           <p>
-            On a stack machine, you put the numbers down <em>first</em> and then name the operation that consumes them:
-            <code>3 4 + 2 *</code>. This is called <strong>Reverse Polish Notation (RPN)</strong> or
-            <strong>postfix</strong> notation. There are <em>no parentheses</em> and <em>no precedence rules</em> —
-            you just read left to right, one token at a time:
+            With a stack, you push the numbers <em>first</em> and then call the operation that pops them:
+            <code>3 4 + 2 *</code>. This is called <strong>Reverse Polish Notation (RPN)</strong>.
+            You never need parentheses or precedence rules — just read strictly left to right:
           </p>
 
           <div class="trace-table">
             <div class="trace-row trace-head">
               <span>Token</span>
-              <span>What the VM does</span>
-              <span>Stack (top is rightmost)</span>
+              <span>Equivalent JS on <code>stack = []</code></span>
+              <span>Stack (right = top)</span>
             </div>
             <div class="trace-row">
               <code>3</code>
-              <span>It's a number → push 3 onto the stack</span>
+              <span><code>stack.push(3)</code></span>
               <code>[ 3 ]</code>
             </div>
             <div class="trace-row">
               <code>4</code>
-              <span>It's a number → push 4 on top of 3</span>
+              <span><code>stack.push(4)</code></span>
               <code>[ 3, 4 ]</code>
             </div>
             <div class="trace-row">
               <code>+</code>
-              <span>Pop top two (4 and 3), add them, push 7</span>
+              <span><code>b = pop(); a = pop(); push(a + b)</code></span>
               <code>[ 7 ]</code>
             </div>
             <div class="trace-row">
               <code>2</code>
-              <span>Push 2 on top of 7</span>
+              <span><code>stack.push(2)</code></span>
               <code>[ 7, 2 ]</code>
             </div>
             <div class="trace-row">
               <code>*</code>
-              <span>Pop top two (2 and 7), multiply, push 14</span>
+              <span><code>b = pop(); a = pop(); push(a * b)</code></span>
               <code>[ 14 ]</code>
             </div>
           </div>
 
-          <h3>The Entire Syntax of Forth Fits on Four Lines</h3>
+          <h3>The Entire Syntax of Forth (Yes, Really)</h3>
           <ul class="story-list">
             <li><strong>Rule 1 — Spaces separate everything:</strong> No commas, no argument parentheses, no semicolons between statements. Just words separated by spaces or newlines.</li>
-            <li><strong>Rule 2 — Strictly left to right:</strong> Every word runs the instant the reader reaches it. No precedence tables to memorize.</li>
-            <li><strong>Rule 3 — Comments:</strong> <code>\\</code> comments out the rest of a line. <code>( ... )</code> is an inline comment.</li>
-            <li><strong>Rule 4 — Stack-effect notation:</strong> Forth programmers document every word as <code>( before -- after )</code>, with the <strong>rightmost</strong> item on top of the stack. For instance, <code>- ( a b -- a-b )</code> pops <code>b</code> (top) and <code>a</code> (underneath), then pushes <code>a - b</code>.</li>
+            <li><strong>Rule 2 — Strictly left to right:</strong> Every word runs the moment you reach it, using whatever is currently on top of the stack.</li>
+            <li><strong>Rule 3 — Comments:</strong> <code>\\</code> is like JS <code>//</code> (rest of the line). <code>( ... )</code> is like <code>/* ... */</code>.</li>
+            <li><strong>Rule 4 — Reading <code>( before -- after )</code>:</strong> Think of this as a TypeScript signature! For example, <code>RGB ( r g b -- color )</code> is simply <code>(r: number, g: number, b: number) =&gt; Color</code>. The rightmost item before <code>--</code> is the top of the stack.</li>
           </ul>
           <p>
-            Why study such a restrictive machine today? Because in a mainstream language, whenever a problem gets tricky,
-            you reach for an escape hatch — allocate an object, add a local variable, throw in an <code>if</code>.
-            Stripping away those escape hatches forces a handful of deep paradigms into the open:
-            <strong>point-free composition</strong>, <strong>symbolic compilation</strong>,
-            <strong>branchless algebra</strong>, and <strong>data-parallel thinking</strong>.
+            Why bother learning such a stripped-down language? Because in JavaScript you always have escape hatches —
+            spin up a temporary variable, allocate an object, drop in an <code>if</code>. Taking away those escape hatches
+            forces a set of super-clean mental models into plain sight: <strong>dataflow composition</strong>,
+            <strong>compiling by symbolic execution</strong>, <strong>branchless math</strong>, and
+            <strong>massively parallel thinking</strong>.
           </p>
         </section>
 
@@ -200,17 +194,22 @@ export function createStoryView(
           <div class="chapter-num">CHAPTER 01 · YOUR FIRST WORDS</div>
           <h2>Painting a Single Pixel With the Stack</h2>
           <p>
-            Instead of printing boring numbers to a terminal, Kerkis hooks Forth up to color and pixels.
-            To paint a pixel, we introduce just two words:
+            In CSS, colors usually run from <code>0</code> to <code>255</code> (<code>rgb(240, 76, 41)</code>).
+            On graphics cards, colors run from <code>0.0</code> (completely dark) to <code>1.0</code> (full brightness)
+            using regular decimal numbers (called <code>f32</code> — 32-bit floats). A full RGBA color is packaged as a
+            4-number bundle called <code>vec4f</code> (literally <code>[r, g, b, alpha]</code>).
+          </p>
+          <p>
+            To paint a pixel, we only need two words:
           </p>
           <ul class="story-list">
-            <li><code>RGB ( r g b -- color )</code> — pops three numbers between <code>0.0</code> (dark) and <code>1.0</code> (full brightness) for Red, Green, and Blue, and packs them into a single <code>vec4f</code> color card.</li>
-            <li><code>PX! ( color -- )</code> — the exclamation mark <code>!</code> in Forth traditionally means <em>"store"</em>. <code>PX!</code> pops one color card off the stack and stores it into the output pixel, leaving the stack empty.</li>
+            <li><code>RGB ( r g b -- vec4f )</code> — pops 3 decimal numbers off the stack and packs them into one opaque color card <code>[r, g, b, 1.0]</code>.</li>
+            <li><code>PX! ( vec4f -- )</code> — in Forth, <code>!</code> means <em>"save / write"</em>. <code>PX!</code> pops that color card and paints the pixel, leaving the stack empty.</li>
           </ul>
           <p>
-            Try it yourself below. Click buttons one by one — or press <strong>Play Demo</strong> to watch a complete
-            5-word program run in slow motion. Notice that if you click <code>RGB</code> before there are 3 numbers
-            on the stack, the machine catches the <strong>stack underflow</strong> immediately.
+            Try it below — click buttons one by one, or press <strong>Play Demo</strong> to watch a 5-word program
+            run step by step. If you click <code>RGB</code> before pushing 3 numbers, you'll see a
+            <strong>stack underflow</strong> (calling <code>stack.pop()</code> on an empty array!).
           </p>
 
           <div class="plate" id="plate01">
@@ -261,23 +260,28 @@ export function createStoryView(
 
         <!-- CHAPTER 02 -->
         <section id="ch-02" class="chapter">
-          <div class="chapter-num">CHAPTER 02 · MASSIVE PARALLELISM</div>
+          <div class="chapter-num">CHAPTER 02 · HOW GPUS ACTUALLY WORK</div>
           <h2>One Tiny Program, 262,144 Private Stacks</h2>
           <p>
-            A CPU has a handful of very fast cores (say 8 to 16) built to execute complicated, branching logic
-            one task at a time. A <strong>GPU</strong> makes the opposite trade: it packs thousands of tiny, simple
-            execution lanes designed to run the <strong>exact same short program simultaneously</strong> on thousands
-            of pieces of data. This model is called <strong>SIMT</strong> (<em>Single Instruction, Multiple Threads</em>).
+            In JavaScript, your code runs on <strong>one single thread</strong> on the CPU. If you wanted to color a
+            512×512 image (262,144 pixels), you would write a nested <code>for (y)</code> / <code>for (x)</code> loop
+            and paint pixels one after another.
           </p>
           <p>
-            Imagine pinning a single 4-line Forth recipe card to the wall of a kitchen with 262,144 cooks —
-            one cook for every pixel on a 512×512 canvas. Every cook has their own private stack and starts with
-            three built-in words that tell them <em>where</em> and <em>when</em> they are:
+            A <strong>GPU (graphics card)</strong> flips that upside down. Instead of one super-smart worker, it has
+            thousands of tiny simple workers that all run the <strong>exact same short function at the exact same moment</strong>,
+            each on a different pixel. Think of it like <code>all262kPixels.map(myForthProgram)</code> executing in parallel
+            in hardware — engineers call this <strong>SIMT</strong> (<em>Single Instruction, Multiple Threads</em>), and the
+            tiny function you send to the GPU is called a <strong>shader</strong>.
+          </p>
+          <p>
+            So you never write a loop over pixels! You write a program for <em>one</em> pixel, and every pixel gets its own
+            private stack plus three built-in inputs (just like CSS percentages <code>0%–100%</code> written as <code>0.0–1.0</code>):
           </p>
           <ul class="story-list">
-            <li><code>X ( -- f32 )</code> — horizontal position across the canvas, normalized from <code>0.0</code> (left edge) to <code>1.0</code> (right edge). Using <code>0..1</code> instead of raw pixel counts keeps your math independent of screen resolution.</li>
-            <li><code>Y ( -- f32 )</code> — vertical position from <code>0.0</code> (top edge) to <code>1.0</code> (bottom edge).</li>
-            <li><code>T ( -- f32 )</code> — elapsed time in seconds, shared by every pixel so the whole image animates in sync.</li>
+            <li><code>X ( -- f32 )</code> — how far across the canvas this pixel sits: <code>0.0</code> at the left edge, <code>0.5</code> in the middle, <code>1.0</code> at the right edge.</li>
+            <li><code>Y ( -- f32 )</code> — how far down: <code>0.0</code> at the top edge, <code>1.0</code> at the bottom edge. (Graphics devs call this <code>0..1</code> pair <code>uv</code>.)</li>
+            <li><code>T ( -- f32 )</code> — a shared stopwatch in seconds so the whole image animates smoothly.</li>
           </ul>
           <pre class="story-code">X                       \\ push this pixel's X position (becomes Red)
 Y                       \\ push this pixel's Y position (becomes Green)
@@ -366,19 +370,20 @@ RGB PX!                 \\ pack (r g b) into a color and store to pixel</pre>
           </p>
 
           <div class="callout">
-            <div class="callout-title">The Compiler Twist: Why DUP and SWAP Cost Zero GPU Instructions</div>
+            <div class="callout-title">The Compiler Twist: Why <code>DUP</code> and <code>SWAP</code> Cost Literally Zero GPU Work</div>
             <p>
-              You might assume that shuffling a stack on a GPU would be slow. If we simulated a stack array in GPU
-              memory at runtime, it <em>would</em> be! Instead, Kerkis uses a classic compiler technique called
-              <strong>symbolic execution</strong> (or partial evaluation).
+              You might worry that pushing and shuffling a stack on a graphics card would be slow. If we simulated a
+              JS-style array inside the GPU at runtime, it <em>would</em> be! Instead, Kerkis does a neat compiler trick
+              called <strong>symbolic execution</strong>.
             </p>
             <p style="margin-bottom:0">
-              At compile time in JavaScript, Kerkis runs the exact same stack machine — except instead of pushing
-              numbers like <code>0.25</code>, it pushes <strong>symbolic SSA names</strong> (<em>Static Single Assignment</em>:
-              each new computation gets one fresh read-only name <code>t0</code>, <code>t1</code>, <code>t2</code>…).
-              When the compiler hits <code>DUP</code>, it simply pushes the existing name <code>t2</code> a second time
-              in JS without emitting a single character of GPU shader code. The next <code>*</code> sees
-              <code>[ t2, t2 ]</code> and emits <code>let t3: f32 = (t2 * t2);</code> straight into GPU hardware registers.
+              In JavaScript, before the GPU ever runs, Kerkis executes your Forth stack — except instead of pushing
+              actual numbers like <code>0.25</code>, it pushes <strong>read-only variable names</strong>
+              (<code>t0</code>, <code>t1</code>, <code>t2</code> — just like generating <code>const t0 = ...; const t1 = ...;</code>
+              in JS; compiler folks call this <strong>SSA</strong>, <em>Static Single Assignment</em>).
+              When Kerkis sees <code>DUP</code>, it just pushes the string <code>"t2"</code> twice onto its compile-time
+              JS array without writing a single line of GPU code. Then <code>*</code> pops both copies and writes
+              <code>let t3: f32 = (t2 * t2);</code> straight into the shader!
             </p>
           </div>
 
@@ -496,14 +501,15 @@ RGB PX!</pre>
             Instead of jumping over code, every pixel computes straight-line math using three workhorse words:
           </p>
           <ul class="story-list">
-            <li><code>SELECT ( falseVal trueVal cond -- val )</code> — pops a boolean and picks between two values in a single hardware instruction (note the order: <em>false</em> first, <em>true</em> second, matching WGSL's <code>select(f, t, cond)</code>).</li>
-            <li><code>SMOOTHSTEP ( edge0 edge1 x -- s )</code> — produces a silky S-curve ramp from <code>0.0</code> to <code>1.0</code> between two thresholds, giving crisp anti-aliased edges without jagged pixels.</li>
-            <li><code>MIX ( a b t -- val )</code> — linearly blends between two numbers or two colors (<code>a</code> when <code>t=0</code>, <code>b</code> when <code>t=1</code>).</li>
+            <li><code>SELECT ( falseVal trueVal cond -- val )</code> — the GPU's version of JavaScript's ternary <code>cond ? trueVal : falseVal</code>, evaluated branchlessly in one instruction (note the argument order: <em>false</em> first, <em>true</em> second!).</li>
+            <li><code>SMOOTHSTEP ( edge0 edge1 x -- s )</code> — a smooth S-curve ramp from <code>0.0</code> to <code>1.0</code> between two thresholds. Think of it like CSS anti-aliasing in math form — it turns harsh jagged edges into silky lines.</li>
+            <li><code>MIX ( a b t -- val )</code> — linear blend (interpolation): returns <code>a</code> when <code>t = 0</code>, <code>b</code> when <code>t = 1</code>, and a 50/50 blend when <code>t = 0.5</code>.</li>
           </ul>
           <p>
             In the live demo below, <code>TILE</code> folds space into an 8×8 checkerboard using <code>FLOOR</code> and
-            <code>2.0 MOD</code>, <code>RING</code> carves a smooth pulsing circle using a Signed Distance Field (SDF),
-            and <code>SELECT</code> + <code>MIX</code> composite them with <strong>zero <code>IF</code> statements</strong>:
+            <code>2.0 MOD</code>. <code>RING</code> measures each pixel's distance from the circle's radius
+            (graphics programmers call a distance-to-shape formula a <em>Signed Distance Field</em> or <em>SDF</em>)
+            and paints pixels close to zero — all with <strong>zero <code>IF</code> statements</strong>:
           </p>
 
           <div class="plate">
@@ -536,12 +542,13 @@ RGB PX!</pre>
             a massive data race where pixel A might read pixel B's old value or its new value depending on hardware timing.
           </p>
           <p>
-            The classic GPU solution is <strong>ping-pong double buffering</strong>: we allocate <em>two</em> textures
-            in VRAM (<code>texA</code> and <code>texB</code>). On even frames, every thread reads from <code>texA</code>
-            using <code>PX@ ( ix iy -- color )</code> (<code>@</code> in Forth means <em>"fetch"</em>) and writes its
-            new state into <code>texB</code> using <code>PX!</code>. On odd frames, they swap roles.
-            Out-of-bounds coordinates wrap toroidally (<code>-1</code> wraps to the far edge), so gliders fly off the
-            right side and reappear on the left.
+            The GPU solution is <strong>ping-pong double buffering</strong> — which is the exact same idea as React's
+            immutable state updates (<code>nextState = compute(prevState)</code>). We keep <em>two</em> images inside
+            the graphics card's memory (<code>VRAM</code>): <code>texA</code> and <code>texB</code>.
+            On even frames, every pixel reads from <code>texA</code> using <code>PX@ ( ix iy -- color )</code>
+            (<code>@</code> in Forth means <em>"read / fetch"</em>) and writes its new pixel into <code>texB</code>
+            using <code>PX!</code>. On odd frames, they swap roles. Coordinates wrap around like Pac-Man
+            (<code>-1</code> wraps to the far edge), so gliders fly off one side and reappear on the other.
           </p>
           <p>
             Notice what this turns the entire program into: a pure mathematical state transition
@@ -576,27 +583,27 @@ RGB PX!</pre>
 
           <div class="arch-diagram">
             <div class="arch-stage">
-              <div class="arch-tag">1 · FRONTEND</div>
+              <div class="arch-tag">1 · PARSER (PURE TYPESCRIPT)</div>
               <strong>Forth Source → Tokenizer</strong>
-              <span>Splits whitespace-delimited words, skips <code>\\</code> &amp; <code>( )</code> comments, records exact character spans &amp; <code>: NAME ... ;</code> definitions.</span>
+              <span>Splits your code on spaces, ignores <code>\\</code> and <code>( )</code> comments, and saves any <code>: NAME ... ;</code> definitions. No complex AST needed!</span>
             </div>
-            <div class="arch-arrow">↓ splits into two lockstep evaluators ↓</div>
+            <div class="arch-arrow">↓ feeds two tiny engines running side by side ↓</div>
             <div class="arch-split">
               <div class="arch-stage arch-gpu">
-                <div class="arch-tag">2A · WORKBENCH FAST PATH (GPU)</div>
-                <strong>Symbolic Stack Compiler → WGSL</strong>
-                <span>Runs the Forth stack over <em>typed SSA names</em> (<code>t0: f32</code>, <code>t4: vec4f</code>). Stack ops (<code>DUP</code>/<code>SWAP</code>) vanish with 0 lines emitted. Inlines user words, verifies stack balance, and emits a WebGPU <code>@compute</code> shader.</span>
-                <div class="arch-sub">↓ ~1–2 ms hot compile</div>
-                <strong>WebGPU Ping-Pong Engine (512² @ 120 fps)</strong>
-                <span>Dispatches <code>64×64</code> workgroups of <code>8×8</code> threads across two <code>rgba16float</code> VRAM storage textures (<code>texA ↔ texB</code>), then blits the latest frame with a 3-vertex fullscreen triangle. Optional <code>GPUQuerySet</code> timestamps measure real hardware pass time in <code>µs</code>.</span>
+                <div class="arch-tag">2A · WORKBENCH FAST PATH (GRAPHICS CARD)</div>
+                <strong>Symbolic Compiler → WGSL Shader</strong>
+                <span>Translates your Forth stack into <strong>WGSL</strong> (WebGPU's C-like shader language) using read-only <code>let t0 = ...</code> bindings. <code>DUP</code> and <code>SWAP</code> disappear completely with 0 GPU code emitted.</span>
+                <div class="arch-sub">↓ ~1–2 ms hot compile in browser</div>
+                <strong>WebGPU Ping-Pong Engine (512×512 @ 120 fps)</strong>
+                <span>Tiles the 512×512 canvas into <code>8×8</code> pixel blocks and runs all 262,144 pixels at once on the GPU into two offscreen floating-point images (<code>texA ↔ texB</code>), then draws the result to the <code>&lt;canvas&gt;</code>.</span>
               </div>
               <div class="arch-stage arch-cpu">
-                <div class="arch-tag">2B · PROBE &amp; STORY PATH (CPU)</div>
-                <strong>Concrete Single-Pixel Interpreter</strong>
-                <span>Mirrors the exact same Forth word semantics in pure TypeScript — evaluating real floating-point numbers and RGBA vectors for <em>one</em> probed pixel <code>(ix, iy)</code> so you can scrub every token with zero GPU readback stalls.</span>
-                <div class="arch-sub">↓ also powers Story micro-plates</div>
-                <strong>Viewport-Gated Story Plates (96²)</strong>
-                <span>Inline demos in this Story run on tiny Canvas2D buffers paused automatically by <code>IntersectionObserver</code> when scrolled off-screen — keeping page load instant and working even on browsers without WebGPU.</span>
+                <div class="arch-tag">2B · PIXEL PROBE &amp; STORY PATH (JAVASCRIPT)</div>
+                <strong>Single-Pixel JS Interpreter</strong>
+                <span>Runs the exact same Forth words in plain JavaScript for <em>one</em> clicked pixel <code>(ix, iy)</code>. That lets you scrub every single push and pop with real numbers &amp; color swatches without ever pausing the GPU!</span>
+                <div class="arch-sub">↓ also drives these inline Story demos</div>
+                <strong>Viewport-Gated Story Plates (96×96 Canvas2D)</strong>
+                <span>The 6 mini demos on this page use tiny Canvas2D grids that automatically pause via <code>IntersectionObserver</code> when scrolled off-screen — so the page loads instantly and works even on browsers without WebGPU.</span>
               </div>
             </div>
           </div>
@@ -627,17 +634,17 @@ RGB PX!</pre>
             <div class="roadmap-card active">
               <div class="roadmap-tag">STAGE 1 · LIVE NOW</div>
               <h3>Stack &amp; Pixels</h3>
-              <p>Typed symbolic Forth → SSA WGSL compiler, visual stack cards, pixel probe, and ping-pong state transitions.</p>
+              <p>Forth-to-WebGPU compiler, visual stack cards, single-pixel probe, and ping-pong cellular simulations.</p>
             </div>
             <div class="roadmap-card">
               <div class="roadmap-tag">STAGE 2 · PLANNED</div>
               <h3>RAM &amp; Metaprogramming</h3>
-              <p>A real 64 KB <code>ArrayBuffer</code> Indirect Threaded Code host VM (<code>NEXT</code>/<code>DOCOL</code>/<code>CREATE ... DOES&gt;</code>) staging multi-pass GPU pipelines.</p>
+              <p>A real 64 KB toy computer inside one JavaScript <code>ArrayBuffer</code> where Forth bootstraps its own keywords and orchestrates multi-pass GPU shaders.</p>
             </div>
             <div class="roadmap-card">
               <div class="roadmap-tag">STAGE 3 · PLANNED</div>
               <h3>Lanes &amp; Collectives</h3>
-              <p>Warp-as-a-Stack <code>subgroups</code> combinators (<code>SHFL-XOR</code>, <code>W-SUM</code>, <code>W-SCAN</code>) for reductions, scans, bitonic sort, and 1D FFT.</p>
+              <p>Passing stack values sideways between neighboring GPU threads in registers — turning parallel sums, sorting, and audio FFTs into tiny Forth one-liners.</p>
             </div>
           </div>
           <div class="story-hero-actions" style="margin-top: 22px;">
