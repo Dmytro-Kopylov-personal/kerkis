@@ -48,16 +48,22 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 0 14px;
+  height: 46px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  contain: layout style;
 }
 
 .brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .brand-title {
@@ -78,6 +84,7 @@ body {
 .stage-tabs {
   display: flex;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .stage-pill {
@@ -88,6 +95,7 @@ body {
   border-radius: 3px;
   color: var(--ink-muted);
   background: transparent;
+  white-space: nowrap;
 }
 
 .stage-pill.active {
@@ -100,18 +108,25 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .lesson-select {
   font-family: var(--mono);
   font-size: 12px;
+  width: 240px;
   background: var(--panel-alt);
   color: var(--ink);
   border: 1px solid var(--border-hi);
   border-radius: 3px;
   padding: 4px 8px;
   cursor: pointer;
+}
+
+#playBtn {
+  width: 60px;
+  text-align: center;
 }
 
 .btn {
@@ -142,14 +157,36 @@ body {
   color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
   display: flex;
+  align-items: center;
   gap: 10px;
   padding-left: 8px;
   border-left: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
+  contain: layout style;
 }
 
 .telemetry strong {
   color: var(--cyan);
   font-weight: 600;
+  display: inline-block;
+  text-align: right;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+#fpsTag {
+  width: 28px;
+}
+
+#passTag {
+  width: 60px;
+}
+
+@media (max-width: 1320px) {
+  .stage-pill:not(.active) {
+    display: none;
+  }
 }
 
 /* Lesson Brief Strip */
@@ -386,6 +423,7 @@ body {
   padding: 10px;
   background: #08090b;
   position: relative;
+  contain: strict;
 }
 
 .canvas-frame {

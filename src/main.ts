@@ -227,6 +227,7 @@ async function boot() {
   let lastRaf = performance.now();
   let fpsAccum = 0;
   let fpsFrames = 0;
+  let emaPassMs: number | null = null;
 
   let probeU = 0.5;
   let probeV = 0.5;
@@ -276,10 +277,10 @@ async function boot() {
       ? `rgb(${fmtNum(px[0])}, ${fmtNum(px[1])}, ${fmtNum(px[2])})`
       : "—";
     probeReadout.textContent = `px(${ix}, ${iy}) · uv(${probeU.toFixed(2)}, ${probeV.toFixed(2)}) · ${rgbStr}`;
-    renderInspector();
+    renderInspector(false);
   };
 
-  const renderInspector = () => {
+  const renderInspector = (scrollToActive = false) => {
     const comp = lastGoodCompile;
     if (!comp || !comp.ok || comp.trace.length === 0) return;
 
@@ -299,7 +300,7 @@ async function boot() {
     });
     tokenStrip.querySelectorAll(".tok-pill").forEach((el, idx) => {
       el.classList.toggle("active", idx === clamped);
-      if (idx === clamped) {
+      if (scrollToActive && idx === clamped) {
         (el as HTMLElement).scrollIntoView({ block: "nearest", inline: "nearest" });
       }
     });
@@ -344,7 +345,7 @@ async function boot() {
       el.classList.toggle("highlighted", isHl);
       if (isHl && !firstHighlighted) firstHighlighted = el;
     });
-    if (firstHighlighted) {
+    if (scrollToActive && firstHighlighted) {
       (firstHighlighted as HTMLElement).scrollIntoView({ block: "nearest" });
     }
   };
@@ -483,7 +484,7 @@ async function boot() {
   const setStep = (idx: number) => {
     if (!lastGoodCompile) return;
     activeStepIndex = Math.min(Math.max(0, idx), Math.max(0, lastGoodCompile.trace.length - 1));
-    renderInspector();
+    renderInspector(true);
   };
 
   stepSlider.addEventListener("input", () => setStep(Number(stepSlider.value)));
@@ -556,11 +557,11 @@ async function boot() {
     if (gpu) {
       gpu.renderFrame(params);
       if (gpu.lastGpuMs !== null) {
-        passTag.textContent = `${(gpu.lastGpuMs * 1000).toFixed(0)} µs`;
+        emaPassMs = emaPassMs === null ? gpu.lastGpuMs : emaPassMs * 0.85 + gpu.lastGpuMs * 0.15;
       }
     } else if (cpuFallback) {
       const ms = cpuFallback.renderFrame(params);
-      passTag.textContent = `${ms.toFixed(1)} ms`;
+      emaPassMs = emaPassMs === null ? ms : emaPassMs * 0.85 + ms * 0.15;
     }
     frameCount++;
   };
@@ -574,6 +575,12 @@ async function boot() {
       fpsFrames++;
       if (fpsAccum >= 0.4) {
         fpsTag.textContent = String(Math.round(fpsFrames / fpsAccum));
+        if (emaPassMs !== null) {
+          passTag.textContent =
+            emaPassMs < 1.0
+              ? `${Math.round(emaPassMs * 1000)} µs`
+              : `${emaPassMs.toFixed(1)} ms`;
+        }
         fpsAccum = 0;
         fpsFrames = 0;
         // Refresh concrete probe numbers periodically while running
