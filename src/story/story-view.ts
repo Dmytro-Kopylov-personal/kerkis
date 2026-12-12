@@ -221,8 +221,9 @@ export function createStoryView(
               </div>
             </div>
             <p class="plate-prompt">
-              Suggested first sequence: click <code>0.94</code> → <code>0.30</code> → <code>0.16</code> → <code>RGB</code> → <code>PX!</code>.
-              Watch the stack grow upward, collapse into one color card, then empty into the pixel.
+              <strong>Try this:</strong> Press <strong>Play Demo</strong> once to watch it happen, or click
+              <code>0.94</code> → <code>0.30</code> → <code>0.16</code> → <code>RGB</code> → <code>PX!</code> yourself.
+              Then hit <strong>Reset Stack</strong> and try <code>0.82</code> → <code>DUP</code> → <code>DUP</code> → <code>RGB</code> → <code>PX!</code> to make bright gray with just one number!
             </p>
             <div class="p1-buttons">
               <button class="btn" data-push="0.94">0.94</button>
@@ -238,16 +239,16 @@ export function createStoryView(
             </div>
             <div class="p1-grid">
               <div class="p1-box">
-                <div class="p1-label">Your Forth Program</div>
+                <div class="p1-label">1 · Your Forth Code (Left → Right)</div>
                 <div id="p1Code" class="p1-code"></div>
                 <div id="p1Hint" class="p1-hint"></div>
               </div>
               <div class="p1-box">
-                <div class="p1-label">Live Data Stack</div>
+                <div class="p1-label">2 · Data Stack (Newest on TOP)</div>
                 <div id="p1Stack" class="stack-list"></div>
               </div>
               <div class="p1-box">
-                <div class="p1-label">Painted Pixel</div>
+                <div class="p1-label">3 · Output Pixel (Updates on PX!)</div>
                 <div id="p1Swatch" class="p1-swatch">Waiting for PX!</div>
               </div>
             </div>
@@ -299,6 +300,11 @@ RGB PX!                 \\ pack (r g b) into a color and store to pixel</pre>
               <span>INTERACTIVE 02 · CLICK ANY PIXEL TO PROBE ITS PRIVATE STACK</span>
               <span id="p2Readout" class="probe-readout">Click canvas to inspect a pixel</span>
             </div>
+            <p class="plate-prompt">
+              <strong>What to try:</strong> Click the <strong>top-left corner</strong> (<code>X≈0, Y≈0</code> → dark/blue),
+              then the <strong>bottom-right corner</strong> (<code>X≈1, Y≈1</code> → bright yellow/white). Notice how every
+              pixel runs the exact same 4 lines — only its starting <code>X</code> and <code>Y</code> differ!
+            </p>
             <div class="p2-layout">
               <div class="mini-canvas-wrap" id="p2Wrap">
                 <canvas id="p2Canvas"></canvas>
@@ -397,11 +403,18 @@ RGB PX!                 \\ pack (r g b) into a color and store to pixel</pre>
               <span>INTERACTIVE 03 · SYMBOLIC STACK ↔ WGSL SCRUBBER</span>
               <span id="p3StepBadge" class="probe-readout"></span>
             </div>
+            <p class="plate-prompt">
+              <strong>What to look for:</strong> We are stepping through the formula for distance from center
+              (<code>X 0.5 - DUP * Y 0.5 - DUP * + SQRT</code>) at one sample pixel <code>(0.75, 0.25)</code>.
+              Click <strong>← Prev / Next →</strong> or click any cyan <code>DUP</code> pill — watch the stack card
+              clone on the left while <strong>zero new WGSL lines</strong> appear on the right!
+            </p>
             <div class="p3-controls">
               <button class="btn" id="p3Prev">← Prev</button>
               <div id="p3Tokens" class="p3-tokens"></div>
               <button class="btn" id="p3Next">Next →</button>
             </div>
+            <div id="p3Narrator" class="p3-narrator"></div>
             <div id="p3ZeroBanner" class="zero-cost-badge" style="display:none"></div>
             <div class="p3-columns">
               <div>
@@ -473,6 +486,17 @@ RGB PX!</pre>
               <span>INTERACTIVE 04 · EDIT THE FACTORED WORDS LIVE</span>
               <span id="p4Status" class="probe-readout">Live</span>
             </div>
+            <div class="preset-strip">
+              <span class="preset-label">Try a tweak:</span>
+              <button class="btn preset-chip" data-p4-preset="default">Default Interference</button>
+              <button class="btn preset-chip" data-p4-preset="moire">Tight Moiré (28×)</button>
+              <button class="btn preset-chip" data-p4-preset="calm">Slow Plasma (5×)</button>
+            </div>
+            <p class="plate-prompt">
+              <strong>How to read it:</strong> <code>: SQ</code> squares a number, <code>: WAVE</code> turns any coordinate +
+              phase into a <code>0..1</code> sine ripple, and <code>: DIST</code> measures distance from the center.
+              Edit any number below — the canvas updates as you type!
+            </p>
             <div class="p-live-grid">
               <div class="mini-canvas-wrap"><canvas id="p4Canvas"></canvas></div>
               <textarea id="p4Editor" class="mini-editor" spellcheck="false"></textarea>
@@ -517,6 +541,15 @@ RGB PX!</pre>
               <span>INTERACTIVE 05 · WOVEN CHECKER &amp; PULSING SDF RING (ZERO IFs)</span>
               <span id="p5Status" class="probe-readout">Live</span>
             </div>
+            <div class="preset-strip">
+              <span class="preset-label">Try a tweak:</span>
+              <button class="btn preset-chip" data-p5-preset="default">8×8 Tartan + Ring</button>
+              <button class="btn preset-chip" data-p5-preset="fine">Fine 16×16 Weave</button>
+              <button class="btn preset-chip" data-p5-preset="thick">Thick Glowing Halo</button>
+            </div>
+            <p class="plate-prompt">
+              <strong>3-part recipe in <code>: MAIN</code>:</strong> (1) Check if <code>X</code> and <code>Y</code> tiles match and pick dark vs. bone color with <code>SELECT</code>. (2) Compute how close this pixel is to the ring edge via <code>RING</code>. (3) Blend vermilion over the grid with <code>MIX</code>. Zero <code>IF</code> statements!
+            </p>
             <div class="p-live-grid">
               <div class="mini-canvas-wrap"><canvas id="p5Canvas"></canvas></div>
               <textarea id="p5Editor" class="mini-editor" spellcheck="false"></textarea>
@@ -559,8 +592,18 @@ RGB PX!</pre>
           <div class="plate">
             <div class="plate-head">
               <span>INTERACTIVE 06 · CONWAY'S GAME OF LIFE IN FORTH (DRAG TO PAINT)</span>
-              <button class="btn" id="p6Reset">Re-seed Soup</button>
+              <div style="display:flex;gap:6px;">
+                <button class="btn preset-chip" data-p6-preset="gol">Conway Life (B3/S23)</button>
+                <button class="btn preset-chip" data-p6-preset="trails">Ember Trails</button>
+                <button class="btn" id="p6Reset">Re-seed</button>
+              </div>
             </div>
+            <p class="plate-prompt">
+              <strong>How to read Game of Life in 15 seconds:</strong> <code>CELL</code> looks up 1 neighbor from last frame
+              (<code>1.0</code> alive, <code>0.0</code> dead). <code>NEIGHBORS</code> adds all 8 surrounding cells.
+              <code>NEXT-CELL</code> applies Conway's rule (live if 3 neighbors, OR 2 neighbors + already alive).
+              <strong>Click and drag on the canvas to paint live cells</strong> — or switch to <em>Ember Trails</em> to compare!
+            </p>
             <div class="p-live-grid">
               <div class="mini-canvas-wrap interactive" id="p6Wrap"><canvas id="p6Canvas"></canvas></div>
               <textarea id="p6Editor" class="mini-editor" spellcheck="false"></textarea>
@@ -622,33 +665,106 @@ RGB PX!</pre>
           </ul>
         </section>
 
-        <!-- EPILOGUE -->
-        <section class="chapter epilogue">
-          <div class="chapter-num">ROADMAP · BEYOND STAGE 1</div>
-          <h2>Where the Rabbit Hole Goes Next</h2>
+        <!-- CHAPTER 08: DEEP DIVE INTO STAGES 2 & 3 -->
+        <section id="ch-08" class="chapter epilogue">
+          <div class="chapter-num">CHAPTER 08 · WHAT COMES NEXT</div>
+          <h2>Going Deeper Down the Machine: Stages 2 &amp; 3</h2>
           <p>
-            Stage 1 teaches Forth expressions, factoring, symbolic compilation, branchless math, and ping-pong state.
-            Stages 2 and 3 take the same restrictive-VM philosophy deeper into systems and parallel algorithms:
+            Stage 1 gives you the feel of Forth's stack, symbolic compilation, branchless math, and GPU ping-pong
+            state. Yet we deliberately hid two huge, mind-bending ideas for later so your brain doesn't melt on day one.
+            Here is what Stages 2 and 3 unlock — in plain developer terms:
           </p>
-          <div class="roadmap-grid">
-            <div class="roadmap-card active">
-              <div class="roadmap-tag">STAGE 1 · LIVE NOW</div>
-              <h3>Stack &amp; Pixels</h3>
-              <p>Forth-to-WebGPU compiler, visual stack cards, single-pixel probe, and ping-pong cellular simulations.</p>
+
+          <div class="deep-stage-card">
+            <div class="roadmap-tag">STAGE 2 · RAM &amp; METAPROGRAMMING ("A TINY COMPUTER IN ONE ARRAYBUFFER")</div>
+            <h3>Why Stage 1 Isn't the Whole Story of Forth</h3>
+            <p>
+              In Stage 1, <strong>TypeScript</strong> was still doing the compiling for you behind the scenes.
+              That teaches Forth expressions, but it hides Forth's wildest superpower: <strong>a real Forth VM can
+              inspect, rewrite, and extend its own compiler at runtime</strong> — using nothing more than one flat
+              <code>64 KB ArrayBuffer</code> (literally <code>new Uint8Array(65536)</code>, with zero JS objects and
+              zero garbage collection!).
+            </p>
+            <p>
+              Think of that single 64 KB buffer as a miniature physical computer:
+            </p>
+            <div class="mem-strip-diagram">
+              <div class="mem-seg mem-sys"><span>0x0000</span><strong>SysVars</strong></div>
+              <div class="mem-seg mem-dict"><span>0x0100 ↑</span><strong>Dictionary (Words &amp; Code)</strong></div>
+              <div class="mem-seg mem-free"><span>···</span><strong>Free RAM</strong></div>
+              <div class="mem-seg mem-sp"><span>↓ 0xE000</span><strong>Data Stack</strong></div>
+              <div class="mem-seg mem-rp"><span>↓ 0xF000</span><strong>Return Stack</strong></div>
             </div>
-            <div class="roadmap-card">
-              <div class="roadmap-tag">STAGE 2 · PLANNED</div>
-              <h3>RAM &amp; Metaprogramming</h3>
-              <p>A real 64 KB toy computer inside one JavaScript <code>ArrayBuffer</code> where Forth bootstraps its own keywords and orchestrates multi-pass GPU shaders.</p>
-            </div>
-            <div class="roadmap-card">
-              <div class="roadmap-tag">STAGE 3 · PLANNED</div>
-              <h3>Lanes &amp; Collectives</h3>
-              <p>Passing stack values sideways between neighboring GPU threads in registers — turning parallel sums, sorting, and audio FFTs into tiny Forth one-liners.</p>
-            </div>
+            <p>
+              Inside that RAM, every word you define is just a tiny linked-list entry containing a list of integer
+              addresses pointing to other words — executed by a 10-line <code>while</code> loop (called
+              <em>Indirect Threaded Code</em>). Even better, with just ~25 built-in JS primitives, words like
+              <code>IF</code>, <code>ELSE</code>, <code>THEN</code>, <code>VARIABLE</code>, and
+              <code>CREATE ... DOES&gt;</code> are <strong>written in Forth itself</strong> — letting you invent brand-new
+              language keywords on the fly, like writing your own <code>class</code> or <code>struct</code> keyword in 3 lines.
+            </p>
+            <p>
+              <strong>How Stage 2 connects to WebGPU (Heterogeneous Staging):</strong> Instead of forcing messy loops
+              and resource setup onto the GPU, the CPU Forth VM becomes the <em>stage director</em> — allocating
+              textures, compiling GPU kernels inside <code>KERNEL: ... ;KERNEL</code>, and driving multi-pass
+              simulations (like 4-pass fluid diffusion or reaction-diffusion) right from Forth:
+            </p>
+            <pre class="story-code">512 512 PINGPONG: FIELD    \\ Host Forth allocates two GPU textures!
+
+KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
+  IX IY     FIELD PX@  0.20 *
+  IX 1 + IY FIELD PX@  0.20 * +
+  IX 1 - IY FIELD PX@  0.20 * +
+  IX IY 1 + FIELD PX@  0.20 * +
+  IX IY 1 - FIELD PX@  0.20 * +
+  FIELD PX! ;KERNEL
+
+: FRAME                    \\ Host Forth runs 4 GPU passes per screen frame
+  4 0 DO  DIFFUSE FIELD DISPATCH  FIELD SWAP-BUFFERS  LOOP
+  FIELD PRESENT ;</pre>
+            <p style="margin-bottom:0">
+              <strong>The visual payoff:</strong> Because the entire computer lives in one 64 KB byte array, saving a
+              snapshot is literally <code>ram.slice()</code>. Stage 2 adds a live <strong>64 KB RAM heatmap</strong>
+              flashing reads and writes, a register stepper, and instant <strong>time-travel rewind</strong>.
+            </p>
           </div>
-          <div class="story-hero-actions" style="margin-top: 22px;">
-            <button id="epilogueOpenWb" class="btn primary">Launch Full Workbench →</button>
+
+          <div class="deep-stage-card">
+            <div class="roadmap-tag">STAGE 3 · LANES &amp; COLLECTIVES ("WHEN 32 STACKS TALK SIDEWAYS")</div>
+            <h3>Breaking Out of Isolated Pixels</h3>
+            <p>
+              In Stage 1, every pixel is a hermit: pixel 0 and pixel 1 cannot share values directly during a frame
+              (they have to wait until next frame and read via <code>PX@</code>).
+            </p>
+            <p>
+              Modern GPUs have a secret superpower exposed in WebGPU's <code>subgroups</code> extension:
+              the 32 neighboring threads marching together in a warp can <strong>pass the top of their stack sideways
+              directly into a neighbor's hardware register</strong> — in a single clock cycle, without touching RAM at all!
+            </p>
+            <p>
+              Imagine 32 workers standing in a line, each holding one number on top of their stack. If everyone runs
+              <code>16 SHFL-XOR +</code>, worker 0 swaps with worker 16, worker 1 swaps with worker 17, and everyone adds
+              their pair simultaneously. Repeat with distances <code>8</code>, <code>4</code>, <code>2</code>, and
+              <code>1</code> — and all 32 numbers are summed in just <strong>5 steps instead of 32</strong>:
+            </p>
+            <pre class="story-code">: BUTTERFLY-ADD ( x dist -- x' )  OVER SWAP SHFL-XOR + ;
+
+: WARP-SUM ( x -- total )
+  16 BUTTERFLY-ADD   8 BUTTERFLY-ADD   4 BUTTERFLY-ADD
+   2 BUTTERFLY-ADD   1 BUTTERFLY-ADD ;</pre>
+            <p style="margin-bottom:0">
+              <strong>What you'll learn &amp; visualize:</strong> Stage 3 rotates our vertical single-pixel stack into a
+              <strong>32-lane horizontal warp grid</strong> with animated butterfly arcs — turning four classic parallel
+              algorithms (<strong>Sum Reduction</strong>, <strong>Prefix Scan</strong>, <strong>Bitonic Sort</strong>,
+              and <strong>1D Audio FFT</strong>) into tiny Forth one-liners. And because Safari/Firefox don't ship
+              <code>subgroups</code> yet, Kerkis will compile the exact same Forth words to a portable shared-memory
+              fallback — letting you flip a live <strong>Subgroups vs. Shared Memory</strong> benchmark switch on Chrome!
+            </p>
+          </div>
+
+          <div class="story-hero-actions" style="margin-top: 24px;">
+            <button id="epilogueOpenWb" class="btn primary">Launch Full Stage 1 Workbench →</button>
+            <a href="#ch-00" class="btn">Back to Top ↑</a>
           </div>
         </section>
       </article>
@@ -864,8 +980,28 @@ RGB PX!</pre>
     const p3StackEl = container.querySelector("#p3Stack")!;
     const p3WgslEl = container.querySelector("#p3Wgsl")!;
     const p3Badge = container.querySelector("#p3StepBadge")!;
+    const p3Narrator = container.querySelector("#p3Narrator") as HTMLElement;
     const p3ZeroBanner = container.querySelector("#p3ZeroBanner") as HTMLElement;
     let p3Step = 3; // Land directly on DUP
+
+    const p3Descriptions = [
+      "Push this pixel's horizontal coordinate X (0.75). WGSL creates read-only `t0 = uv.x`.",
+      "Push 0.5 so we can measure distance from the canvas center (0.5, 0.5).",
+      "Pop 0.5 and 0.75, subtract them (0.75 - 0.5 = 0.25) → horizontal offset `dx`.",
+      "AHA MOMENT! `DUP` clones `t2` on the compile-time stack — look right: ZERO new GPU lines were emitted!",
+      "Pop both copies of `t2` and multiply (`0.25 * 0.25 = 0.0625`). Notice WGSL simply writes `(t2 * t2)`!",
+      "Now push this pixel's vertical coordinate Y (0.25).",
+      "Push 0.5 so we can shift Y relative to the center.",
+      "Subtract: `0.25 - 0.5 = -0.25` → vertical offset `dy`.",
+      "Zero-cost `DUP` again! Clones `t6` in JS so `*` can square it with zero extra GPU instructions.",
+      "Multiply `t6 * t6` (`-0.25 * -0.25 = 0.0625`) → `dy²`.",
+      "Add `dx² + dy²` (`0.0625 + 0.0625 = 0.125`).",
+      "Square root gives exact radial distance from center: `√0.125 ≈ 0.354`.",
+      "Zero-cost `DUP`: copy distance once (for Green channel) — 0 WGSL lines emitted.",
+      "Zero-cost `DUP` again: copy distance a third time (for Blue channel) — still 0 WGSL lines!",
+      "`RGB` pops all 3 copies of `t9` and packs them into one grayscale color card `vec4f(t9, t9, t9, 1.0)`.",
+      "`PX!` pops the color card and writes it to the output pixel via `textureStore`, emptying the stack!",
+    ];
 
     const p3WgslLines = (p3Comp.wgsl ?? "").split("\n");
     const p3MainStart = p3WgslLines.findIndex((l) => l.includes("let uv =")) + 1;
@@ -883,6 +1019,7 @@ RGB PX!</pre>
       const step = p3Comp.trace[clamped];
       const probeStep = p3Probe.steps[clamped];
       p3Badge.textContent = `Step ${clamped + 1}/${p3Comp.trace.length} · ${step.token.raw} ${step.stackEffect}`;
+      p3Narrator.innerHTML = `<strong>Step ${clamped + 1} (<code>${esc(step.token.raw)}</code>):</strong> ${esc(p3Descriptions[clamped] ?? "")}`;
 
       p3TokensEl.querySelectorAll(".tok-pill").forEach((el, idx) => {
         el.classList.toggle("active", idx === clamped);
@@ -979,9 +1116,58 @@ RGB PX!</pre>
       return handle;
     };
 
-    wireLiveEditor("#p4Canvas", "#p4Editor", "#p4Status", "#p4OpenWb", "factoring-words", lesson4.code, 96);
-    wireLiveEditor("#p5Canvas", "#p5Editor", "#p5Status", "#p5OpenWb", "branchless-geometry", lesson5.code, 96);
+    const p4Handle = wireLiveEditor("#p4Canvas", "#p4Editor", "#p4Status", "#p4OpenWb", "factoring-words", lesson4.code, 96);
+    const p5Handle = wireLiveEditor("#p5Canvas", "#p5Editor", "#p5Status", "#p5OpenWb", "branchless-geometry", lesson5.code, 96);
     const p6Handle = wireLiveEditor("#p6Canvas", "#p6Editor", null, "#p6OpenWb", "game-of-life", lesson7.code, 84);
+
+    // Preset chips for Plates 04, 05, 06
+    const p4Editor = container.querySelector("#p4Editor") as HTMLTextAreaElement;
+    const p4Presets: Record<string, string> = {
+      default: lesson4.code,
+      moire: lesson4.code.replace("12.0", "28.0"),
+      calm: lesson4.code.replace("12.0", "5.0").replace("-2.2", "-0.9"),
+    };
+    container.querySelectorAll<HTMLElement>("[data-p4-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = p4Presets[btn.dataset.p4Preset!];
+        if (!next) return;
+        p4Editor.value = next;
+        p4Handle.engine.setSource(next);
+      });
+    });
+
+    const p5Editor = container.querySelector("#p5Editor") as HTMLTextAreaElement;
+    const p5Presets: Record<string, string> = {
+      default: lesson5.code,
+      fine: lesson5.code.replace("8.0", "16.0"),
+      thick: lesson5.code.replace("0.012 0.024", "0.035 0.095"),
+    };
+    container.querySelectorAll<HTMLElement>("[data-p5-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = p5Presets[btn.dataset.p5Preset!];
+        if (!next) return;
+        p5Editor.value = next;
+        p5Handle.engine.setSource(next);
+      });
+    });
+
+    const lesson6 = STAGE1_LESSONS.find((l) => l.id === "ping-pong-trails")!;
+    const p6Editor = container.querySelector("#p6Editor") as HTMLTextAreaElement;
+    const p6Presets: Record<string, string> = {
+      gol: lesson7.code,
+      trails: lesson6.code,
+    };
+    container.querySelectorAll<HTMLElement>("[data-p6-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = p6Presets[btn.dataset.p6Preset!];
+        if (!next) return;
+        p6Editor.value = next;
+        p6Handle.engine.setSource(next);
+        p6Handle.engine.clear();
+        p6Handle.frame = 0;
+        p6Handle.time = 0;
+      });
+    });
 
     const p6Wrap = container.querySelector("#p6Wrap") as HTMLElement;
     const setP6Mouse = (e: PointerEvent) => {

@@ -25,6 +25,7 @@ async function boot() {
         <a href="#ch-05" class="ch-link">05 Branchless</a>
         <a href="#ch-06" class="ch-link">06 Ping-Pong</a>
         <a href="#ch-07" class="ch-link">07 Engine</a>
+        <a href="#ch-08" class="ch-link">08 Next</a>
       </div>
       <div id="wbToolbar" class="topbar-controls" hidden></div>
     </header>

@@ -560,10 +560,90 @@ body {
 
 .plate-prompt {
   margin: 0;
-  padding: 10px 14px 4px;
+  padding: 10px 14px 6px;
   font-size: 13px;
+  line-height: 1.5;
   color: var(--ink-dim);
 }
+
+.preset-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 14px 2px;
+}
+
+.preset-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.preset-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+}
+
+.p3-narrator {
+  padding: 8px 14px;
+  background: #101318;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.deep-stage-card {
+  margin: 22px 0;
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border-hi);
+  border-left: 3px solid var(--accent);
+  border-radius: 5px;
+}
+
+.deep-stage-card h3 {
+  margin-top: 6px;
+}
+
+.mem-strip-diagram {
+  display: grid;
+  grid-template-columns: 0.8fr 2fr 1.2fr 1fr 1fr;
+  gap: 2px;
+  margin: 14px 0 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border-hi);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.mem-seg {
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.mem-seg span {
+  color: var(--ink-muted);
+  font-size: 9px;
+}
+
+.mem-seg strong {
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.mem-sys { background: #1d2129; }
+.mem-dict { background: rgba(240, 75, 36, 0.22); }
+.mem-free { background: #101216; }
+.mem-sp { background: rgba(76, 201, 192, 0.2); }
+.mem-rp { background: rgba(230, 168, 62, 0.2); }
 
 .plate-foot {
   display: flex;
