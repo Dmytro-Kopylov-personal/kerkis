@@ -1,8 +1,10 @@
 import "./style.css";
+import { createStage2View } from "./stage2/stage2-view.ts";
+import { createStage3View } from "./stage3/stage3-view.ts";
 import { createStoryView } from "./story/story-view.ts";
 import { createWorkbenchView } from "./workbench/workbench-view.ts";
 
-type Mode = "story" | "workbench";
+export type AppMode = "story" | "stage1" | "stage2" | "stage3";
 
 async function boot() {
   const root = document.getElementById("app")!;
@@ -12,8 +14,10 @@ async function boot() {
         <span class="brand-title">KERKIS</span>
         <span class="brand-greek">κερκίς</span>
         <nav class="mode-switch" aria-label="Workspace mode">
-          <button id="modeStoryBtn" class="mode-btn active">Story</button>
-          <button id="modeWorkbenchBtn" class="mode-btn">Workbench</button>
+          <button data-mode="story" class="mode-btn active">Story</button>
+          <button data-mode="stage1" class="mode-btn">1 · Pixels</button>
+          <button data-mode="stage2" class="mode-btn">2 · RAM VM</button>
+          <button data-mode="stage3" class="mode-btn">3 · Warp</button>
         </nav>
       </div>
       <div id="storyToolbar" class="story-toolbar">
@@ -25,56 +29,67 @@ async function boot() {
         <a href="#ch-05" class="ch-link">05 Branchless</a>
         <a href="#ch-06" class="ch-link">06 Ping-Pong</a>
         <a href="#ch-07" class="ch-link">07 Engine</a>
-        <a href="#ch-08" class="ch-link">08 Next</a>
+        <a href="#ch-08" class="ch-link">08 Stages 2–3</a>
       </div>
-      <div id="wbToolbar" class="topbar-controls" hidden></div>
+      <div id="s1Toolbar" class="topbar-controls" hidden></div>
+      <div id="s2Toolbar" class="topbar-controls" hidden></div>
+      <div id="s3Toolbar" class="topbar-controls" hidden></div>
     </header>
 
     <div id="storyHost" class="story-host"></div>
-    <div id="wbHost" class="wb-host" hidden></div>
+    <div id="s1Host" class="wb-host" hidden></div>
+    <div id="s2Host" class="wb-host" hidden></div>
+    <div id="s3Host" class="wb-host" hidden></div>
   `;
 
-  const modeStoryBtn = document.getElementById("modeStoryBtn") as HTMLButtonElement;
-  const modeWorkbenchBtn = document.getElementById("modeWorkbenchBtn") as HTMLButtonElement;
   const storyToolbar = document.getElementById("storyToolbar")!;
-  const wbToolbar = document.getElementById("wbToolbar")!;
+  const s1Toolbar = document.getElementById("s1Toolbar")!;
+  const s2Toolbar = document.getElementById("s2Toolbar")!;
+  const s3Toolbar = document.getElementById("s3Toolbar")!;
   const storyHost = document.getElementById("storyHost")!;
-  const wbHost = document.getElementById("wbHost")!;
+  const s1Host = document.getElementById("s1Host")!;
+  const s2Host = document.getElementById("s2Host")!;
+  const s3Host = document.getElementById("s3Host")!;
 
-  let currentMode: Mode = "story";
+  const stage1 = createWorkbenchView(s1Host, s1Toolbar);
+  const stage2 = createStage2View(s2Host, s2Toolbar);
+  const stage3 = createStage3View(s3Host, s3Toolbar);
 
-  const workbench = createWorkbenchView(wbHost, wbToolbar);
+  const setMode = async (mode: AppMode, lessonId?: string, customCode?: string) => {
+    root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === mode);
+    });
 
-  const setMode = async (mode: Mode, lessonId?: string, customCode?: string) => {
-    currentMode = mode;
-    modeStoryBtn.classList.toggle("active", mode === "story");
-    modeWorkbenchBtn.classList.toggle("active", mode === "workbench");
     storyToolbar.hidden = mode !== "story";
     story.setActive(mode === "story");
+    stage1.setActive(false);
+    stage2.setActive(false);
+    stage3.setActive(false);
 
-    if (mode === "workbench") {
-      await workbench.mount();
-      if (lessonId) {
-        await workbench.loadLesson(lessonId, customCode);
-      }
-      workbench.setActive(true);
-    } else {
-      workbench.setActive(false);
+    if (mode === "stage1") {
+      await stage1.mount();
+      if (lessonId) await stage1.loadLesson(lessonId, customCode);
+      stage1.setActive(true);
+    } else if (mode === "stage2") {
+      await stage2.mount();
+      stage2.setActive(true);
+    } else if (mode === "stage3") {
+      await stage3.mount();
+      stage3.setActive(true);
     }
   };
 
-  const story = createStoryView(storyHost, (lessonId, customCode) => {
-    void setMode("workbench", lessonId, customCode);
-  });
+  const story = createStoryView(
+    storyHost,
+    (lessonId, customCode) => void setMode("stage1", lessonId, customCode),
+    (target) => void setMode(target),
+  );
 
   story.mount();
   story.setActive(true);
 
-  modeStoryBtn.addEventListener("click", () => {
-    if (currentMode !== "story") void setMode("story");
-  });
-  modeWorkbenchBtn.addEventListener("click", () => {
-    if (currentMode !== "workbench") void setMode("workbench");
+  root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => void setMode(btn.dataset.mode as AppMode));
   });
 }
 

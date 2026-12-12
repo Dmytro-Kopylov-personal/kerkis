@@ -35,6 +35,7 @@ export interface StoryController {
 export function createStoryView(
   container: HTMLElement,
   onOpenWorkbench: (lessonId: string, customCode?: string) => void,
+  onOpenStage?: (mode: "stage2" | "stage3") => void,
 ): StoryController {
   let mounted = false;
   let active = true;
@@ -676,7 +677,7 @@ RGB PX!</pre>
           </p>
 
           <div class="deep-stage-card">
-            <div class="roadmap-tag">STAGE 2 · RAM &amp; METAPROGRAMMING ("A TINY COMPUTER IN ONE ARRAYBUFFER")</div>
+            <div class="roadmap-tag">STAGE 2 · LIVE NOW · RAM &amp; METAPROGRAMMING ("A TINY COMPUTER IN ONE ARRAYBUFFER")</div>
             <h3>Why Stage 1 Isn't the Whole Story of Forth</h3>
             <p>
               In Stage 1, <strong>TypeScript</strong> was still doing the compiling for you behind the scenes.
@@ -722,15 +723,16 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
 : FRAME                    \\ Host Forth runs 4 GPU passes per screen frame
   4 0 DO  DIFFUSE FIELD DISPATCH  FIELD SWAP-BUFFERS  LOOP
   FIELD PRESENT ;</pre>
-            <p style="margin-bottom:0">
+            <p>
               <strong>The visual payoff:</strong> Because the entire computer lives in one 64 KB byte array, saving a
-              snapshot is literally <code>ram.slice()</code>. Stage 2 adds a live <strong>64 KB RAM heatmap</strong>
-              flashing reads and writes, a register stepper, and instant <strong>time-travel rewind</strong>.
+              snapshot is literally <code>ram.slice()</code>. Stage 2 gives you a live <strong>64 KB RAM bar</strong>,
+              a clickable Dictionary byte decoder, a live REPL, and instant <strong>time-travel rewind</strong>.
             </p>
+            <button id="openStage2Btn" class="btn primary">Launch Stage 2 · 64 KB RAM VM →</button>
           </div>
 
           <div class="deep-stage-card">
-            <div class="roadmap-tag">STAGE 3 · LANES &amp; COLLECTIVES ("WHEN 32 STACKS TALK SIDEWAYS")</div>
+            <div class="roadmap-tag">STAGE 3 · LIVE NOW · LANES &amp; COLLECTIVES ("WHEN 32 STACKS TALK SIDEWAYS")</div>
             <h3>Breaking Out of Isolated Pixels</h3>
             <p>
               In Stage 1, every pixel is a hermit: pixel 0 and pixel 1 cannot share values directly during a frame
@@ -752,14 +754,13 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
 : WARP-SUM ( x -- total )
   16 BUTTERFLY-ADD   8 BUTTERFLY-ADD   4 BUTTERFLY-ADD
    2 BUTTERFLY-ADD   1 BUTTERFLY-ADD ;</pre>
-            <p style="margin-bottom:0">
+            <p>
               <strong>What you'll learn &amp; visualize:</strong> Stage 3 rotates our vertical single-pixel stack into a
               <strong>32-lane horizontal warp grid</strong> with animated butterfly arcs — turning four classic parallel
               algorithms (<strong>Sum Reduction</strong>, <strong>Prefix Scan</strong>, <strong>Bitonic Sort</strong>,
-              and <strong>1D Audio FFT</strong>) into tiny Forth one-liners. And because Safari/Firefox don't ship
-              <code>subgroups</code> yet, Kerkis will compile the exact same Forth words to a portable shared-memory
-              fallback — letting you flip a live <strong>Subgroups vs. Shared Memory</strong> benchmark switch on Chrome!
+              and <strong>1D Haar Wavelet</strong>) into tiny Forth one-liners, with a live 65k-lane GPU benchmark!
             </p>
+            <button id="openStage3Btn" class="btn primary">Launch Stage 3 · Warp-as-a-Stack →</button>
           </div>
 
           <div class="story-hero-actions" style="margin-top: 24px;">
@@ -784,6 +785,8 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
     // Quick Workbench buttons
     container.querySelector("#heroOpenWb")!.addEventListener("click", () => onOpenWorkbench("rpn-basics"));
     container.querySelector("#epilogueOpenWb")!.addEventListener("click", () => onOpenWorkbench("stack-juggling"));
+    container.querySelector("#openStage2Btn")?.addEventListener("click", () => onOpenStage?.("stage2"));
+    container.querySelector("#openStage3Btn")?.addEventListener("click", () => onOpenStage?.("stage3"));
     container.querySelectorAll<HTMLElement>("[data-open-wb]").forEach((btn) => {
       btn.addEventListener("click", () => onOpenWorkbench(btn.dataset.openWb!));
     });

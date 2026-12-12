@@ -1,10 +1,11 @@
 # Kerkis (`κερκίς`)
 
-An interactive browser instrument and 3-stage study workbook for learning **Forth** and the computational paradigms that emerge from a restrictive dual-stack + SIMT GPU virtual machine.
+An interactive browser instrument and 3-stage study monograph for learning **Forth** and the computational paradigms that emerge from a restrictive dual-stack + SIMT GPU virtual machine.
 
-- **Stage 1 — Stack & Pixels** *(implemented)*: Typed symbolic Forth → SSA WGSL compute compiler, 120 fps WebGPU ping-pong compute + blit canvas (with Canvas2D fallback), clickable pixel probe crosshair, token-by-token live visual stack cards, source-mapped WGSL inspector, and 6 progressive micro-exercises.
-- **Stage 2 — RAM & Metaprogramming** *(planned)*: 64 KB `ArrayBuffer` Indirect Threaded Code (ITC) host VM (`NEXT`/`DOCOL`/`DODOES`, `CREATE ... DOES>`), `KERNEL: ... ;KERNEL` staging, live RAM heatmap, and snapshot rewind.
-- **Stage 3 — Lanes & Collectives** *(planned)*: Warp-as-a-Stack `subgroups` combinators (`SHFL-XOR`, `SHFL-UP`, `W-SUM`, `W-SCAN`) with automatic `var<workgroup>` fallback and a 32-lane butterfly visualizer.
+- **Story Monograph (Default Landing):** 9 developer-friendly chapters (Ch. 00–08) starting from zero Forth/GPU assumptions with 6 embedded interactive plates, a live per-step symbolic-execution narrator, and architecture diagrams.
+- **Stage 1 — Stack & Pixels:** Typed symbolic Forth → SSA WGSL compute compiler, 512×512 120 fps WebGPU ping-pong compute + blit canvas (with Canvas2D fallback), clickable Pixel Probe crosshair, live visual stack cards, source-mapped WGSL inspector, `? Words` cheat-sheet drawer, and 7 progressive lessons.
+- **Stage 2 — RAM & Metaprogramming:** Authentic 32-bit 64 KB `ArrayBuffer` Indirect Threaded Code (ITC) Forth VM (`NEXT`/`DOCOL`/`DODOES`, `CREATE ... DOES>`, bootstrapped `prelude.fs`), live register ribbon, 64 KB RAM bar, clickable Dictionary byte decoder, `ram.slice()` time-travel snapshots, and `KERNEL: ... ;KERNEL` multi-pass WebGPU staging.
+- **Stage 3 — Warp-as-a-Stack:** Dual-backend Warp-Forth compiler emitting both native `enable subgroups;` WGSL and portable `var<workgroup>` + `workgroupBarrier()` fallback WGSL, 32-lane horizontal warp visualizer with SVG butterfly communication arcs, live 65k-lane GPU benchmark with CPU parity checks, and 4 parallel-algorithm labs (Butterfly Sum Reduction, Hillis-Steele Prefix Scan, Complete 15-Stage 32-Lane Bitonic Sort, and 1D Haar Wavelet).
 
 ## Quickstart
 
@@ -16,6 +17,6 @@ npm run dev
 ## Verification
 
 ```bash
-npm test
-npm run build
+npm test      # 27 Vitest unit tests across Stages 1–3
+npm run build # Strict tsc --noEmit + Vite static bundle
 ```

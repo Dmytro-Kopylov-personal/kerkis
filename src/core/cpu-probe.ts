@@ -894,11 +894,24 @@ export class CpuFallbackEngine {
     mouseY: number;
     mouseDown: boolean;
   }): number {
+    const ms = this.dispatchOnly(params);
+    this.swapBuffers();
+    this.present();
+    return ms;
+  }
+
+  dispatchOnly(params: {
+    time: number;
+    dt: number;
+    frame: number;
+    mouseX: number;
+    mouseY: number;
+    mouseDown: boolean;
+  }): number {
     if (!this.program) return 0;
     const t0 = performance.now();
     const prev = this.ping ? this.texB : this.texA;
     const next = this.ping ? this.texA : this.texB;
-    const data = this.imageData.data;
     const w = this.width;
     const h = this.height;
 
@@ -927,16 +940,26 @@ export class CpuFallbackEngine {
         next[idx + 1] = px[1];
         next[idx + 2] = px[2];
         next[idx + 3] = px[3];
-
-        data[idx] = Math.round(clamp(px[0], 0, 1) * 255);
-        data[idx + 1] = Math.round(clamp(px[1], 0, 1) * 255);
-        data[idx + 2] = Math.round(clamp(px[2], 0, 1) * 255);
-        data[idx + 3] = 255;
       }
     }
-
-    this.ctx.putImageData(this.imageData, 0, 0);
-    this.ping = !this.ping;
     return performance.now() - t0;
+  }
+
+  swapBuffers() {
+    this.ping = !this.ping;
+  }
+
+  present() {
+    const front = this.ping ? this.texB : this.texA;
+    const data = this.imageData.data;
+    const n = this.width * this.height;
+    for (let i = 0; i < n; i++) {
+      const idx = i * 4;
+      data[idx] = Math.round(clamp(front[idx], 0, 1) * 255);
+      data[idx + 1] = Math.round(clamp(front[idx + 1], 0, 1) * 255);
+      data[idx + 2] = Math.round(clamp(front[idx + 2], 0, 1) * 255);
+      data[idx + 3] = 255;
+    }
+    this.ctx.putImageData(this.imageData, 0, 0);
   }
 }

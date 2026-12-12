@@ -68,6 +68,7 @@ export class WebGpuComputeEngine {
   private computeBindGroupAtoB: GPUBindGroup;
   private computeBindGroupBtoA: GPUBindGroup;
   private computePipeline: GPUComputePipeline | null = null;
+  private namedPipelines = new Map<number, GPUComputePipeline>();
 
   private blitPipeline: GPURenderPipeline;
   private blitBindGroupA: GPUBindGroup;
@@ -238,6 +239,68 @@ export class WebGpuComputeEngine {
     this.device.queue.writeTexture({ texture: this.texA }, zeros, { bytesPerRow }, [this.width, this.height]);
     this.device.queue.writeTexture({ texture: this.texB }, zeros, { bytesPerRow }, [this.width, this.height]);
     this.ping = false;
+  }
+
+  /**
+   * Synchronous pipeline compilation for Stage 2 multi-kernel Forth staging.
+   */
+  registerPipelineSync(id: number, wgsl: string) {
+    const mod = this.device.createShaderModule({ code: wgsl });
+    const pipeline = this.device.createComputePipeline({
+      layout: this.computePipelineLayout,
+      compute: { module: mod, entryPoint: "main" },
+    });
+    this.namedPipelines.set(id, pipeline);
+  }
+
+  clearNamedPipelines() {
+    this.namedPipelines.clear();
+  }
+
+  dispatchNamed(id: number, params: FrameParams) {
+    const pipeline = this.namedPipelines.get(id);
+    if (!pipeline) return;
+    this.uniformF32[0] = params.time;
+    this.uniformF32[1] = params.dt;
+    this.uniformF32[2] = this.width;
+    this.uniformF32[3] = this.height;
+    this.uniformU32[4] = params.frame >>> 0;
+    this.uniformF32[5] = params.mouseX;
+    this.uniformF32[6] = params.mouseY;
+    this.uniformU32[7] = params.mouseDown ? 1 : 0;
+    this.device.queue.writeBuffer(this.uniformBuf, 0, this.uniformData);
+
+    const enc = this.device.createCommandEncoder();
+    const cpass = enc.beginComputePass();
+    cpass.setPipeline(pipeline);
+    cpass.setBindGroup(0, this.ping ? this.computeBindGroupBtoA : this.computeBindGroupAtoB);
+    cpass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
+    cpass.end();
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  swapBuffers() {
+    this.ping = !this.ping;
+  }
+
+  present() {
+    const enc = this.device.createCommandEncoder();
+    const rpass = enc.beginRenderPass({
+      colorAttachments: [
+        {
+          view: this.ctx.getCurrentTexture().createView(),
+          loadOp: "clear",
+          storeOp: "store",
+          clearValue: { r: 0.05, g: 0.05, b: 0.06, a: 1 },
+        },
+      ],
+    });
+    rpass.setPipeline(this.blitPipeline);
+    // Present the current read-front texture (just swapped into place by swapBuffers)
+    rpass.setBindGroup(0, this.ping ? this.blitBindGroupB : this.blitBindGroupA);
+    rpass.draw(3);
+    rpass.end();
+    this.device.queue.submit([enc.finish()]);
   }
 
   renderFrame(params: FrameParams) {
