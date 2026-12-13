@@ -555,6 +555,14 @@ body {
   margin: 0 0 14px;
 }
 
+.chapter-bridge {
+  margin: 22px 0 0 !important;
+  padding-left: 14px;
+  border-left: 2px solid var(--border-hi);
+  font-style: italic;
+  color: var(--ink-dim);
+}
+
 .chapter code {
   font-family: var(--mono);
   font-size: 0.88em;
@@ -1932,6 +1940,10 @@ body {
 
 .lane-col.arc-hit .lane-bar {
   background: var(--accent);
+}
+
+.lane-col.sorted-hit .lane-bar {
+  background: var(--ok);
 }
 
 .lane-idx {

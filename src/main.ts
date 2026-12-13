@@ -28,7 +28,8 @@ async function boot() {
         <a href="#ch-09" class="ch-link">09 DOES&gt;</a>
         <a href="#ch-10" class="ch-link">10 Staging</a>
         <a href="#ch-11" class="ch-link ch-part">Part III · 11 Warp</a>
-        <a href="#ch-12" class="ch-link">12 Labs</a>
+        <a href="#ch-12" class="ch-link">12 Scan &amp; Sort</a>
+        <a href="#ch-13" class="ch-link">13 Silicon</a>
       </div>
       <div id="s1Toolbar" class="topbar-controls" hidden></div>
       <div id="s2Toolbar" class="topbar-controls" hidden></div>

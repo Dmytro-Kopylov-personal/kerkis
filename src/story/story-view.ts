@@ -99,7 +99,7 @@ export function createStoryView(
           <div class="part-toc">
             <a href="#ch-00" class="part-pill"><strong>Part I</strong> · Stack &amp; Pixels (Ch. 00–07)</a>
             <a href="#ch-08" class="part-pill"><strong>Part II</strong> · 64 KB RAM &amp; Staging (Ch. 08–10)</a>
-            <a href="#ch-11" class="part-pill"><strong>Part III</strong> · Warp-as-a-Stack (Ch. 11–12)</a>
+            <a href="#ch-11" class="part-pill"><strong>Part III</strong> · Warp-as-a-Stack (Ch. 11–13)</a>
           </div>
           <div class="story-hero-actions">
             <a href="#ch-00" class="btn primary">Start From Zero (Ch. 00) ↓</a>
@@ -197,6 +197,9 @@ export function createStoryView(
             <strong>compiling by symbolic execution</strong>, <strong>branchless math</strong>, and
             <strong>massively parallel thinking</strong>.
           </p>
+          <p class="chapter-bridge">
+            You now hold the entire grammar of Forth in four short rules. Time to put it to work on a single drop of light.
+          </p>
         </section>
 
         <!-- CHAPTER 01 -->
@@ -267,6 +270,9 @@ export function createStoryView(
               <button class="btn" data-open-wb="rpn-basics">Open in Workbench →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            One pixel on one stack is a quiet warm-up. Now imagine cloning that tiny stack machine 262,144 times — and firing every single copy on the exact same tick of the clock.
+          </p>
         </section>
 
         <!-- CHAPTER 02 -->
@@ -330,6 +336,9 @@ RGB PX!                 \\ pack (r g b) into a color and store to pixel</pre>
               <button class="btn" data-open-wb="parallel-stacks">Open in Workbench →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            Everything felt effortless while each number was only used once. The moment you need the same value twice — without a <code>let</code> in sight — the wall appears.
+          </p>
         </section>
 
         <!-- CHAPTER 03 -->
@@ -441,6 +450,9 @@ RGB PX!                 \\ pack (r g b) into a color and store to pixel</pre>
               <button class="btn" data-open-wb="stack-juggling">Open Full Rings in Workbench →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            You just watched <code>DUP</code> evaporate into zero GPU instructions. Yet keep piling cards onto one stack and your brain will quickly tie itself in knots — unless you learn Forth's real escape hatch.
+          </p>
         </section>
 
         <!-- CHAPTER 04 -->
@@ -516,6 +528,9 @@ RGB PX!</pre>
               <button class="btn" id="p4OpenWb">Open in Workbench →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            Your Forth finally reads like crisp prose. Then you try to draw a sharp geometric edge, instinctively reach for an <code>if</code> statement — and run headfirst into how graphics cards actually execute code.
+          </p>
         </section>
 
         <!-- CHAPTER 05 -->
@@ -569,6 +584,9 @@ RGB PX!</pre>
               <button class="btn" id="p5OpenWb">Open in Workbench →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            We can now paint anything that depends purely on <code>(X, Y, T)</code>. There is only one catch: every time a new frame begins, the graphics card wakes up with total amnesia.
+          </p>
         </section>
 
         <!-- CHAPTER 06 -->
@@ -623,6 +641,9 @@ RGB PX!</pre>
               <button class="btn primary" id="p6OpenWb">Launch Full 512² WebGPU Workbench →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            Twenty lines of Forth just ran a living 262,144-cell colony. Before we step into Part II and build a real 64 KB computer from scratch, let's lift the hood and see what has been driving every demo on this page.
+          </p>
         </section>
 
         <!-- CHAPTER 07: UNDER THE HOOD / ARCHITECTURE -->
@@ -631,7 +652,8 @@ RGB PX!</pre>
           <h2>What Is Actually Driving These Demos?</h2>
           <p>
             A good study instrument shouldn't hide its own machinery behind magic curtains. Here is the exact
-            architecture running inside your browser tab right now — zero servers, zero dependencies, ~28 KB of TypeScript:
+            architecture running inside your browser tab right now — zero servers, zero runtime dependencies,
+            compiled straight from pure TypeScript:
           </p>
 
           <div class="arch-diagram">
@@ -780,6 +802,9 @@ RGB PX!</pre>
               <button class="btn" data-open-s2="ram-introspection">Open in Stage 2 RAM VM →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            Storing functions as flat lists of addresses inside a byte array is already delightfully strange. Wait until you see what happens when a word rewrites its own codeword — and starts inventing brand-new language keywords.
+          </p>
         </section>
 
         <!-- CHAPTER 09 -->
@@ -835,42 +860,84 @@ RGB PX!</pre>
               <button class="btn" data-open-s2="create-does">Inspect Bytes in Stage 2 VM →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            We now have a tiny, self-extending 64 KB computer on the CPU and a 262,144-thread pixel loom on the GPU. What happens when we hand the tiny computer the conductor's baton?
+          </p>
         </section>
 
         <!-- CHAPTER 10 -->
         <section id="ch-10" class="chapter">
           <div class="chapter-num">CHAPTER 10 · HETEROGENEOUS STAGING</div>
-          <h2>CPU Forth as the Stage Director for Multi-Pass GPU Shaders</h2>
+          <h2>The Conductor and the Orchestra: CPU Forth Directing the GPU</h2>
           <p>
-            Now connect Part I and Part II! GPUs hate complex orchestration (allocating textures, choosing how many passes
-            to run, swapping buffers), while a tiny CPU Forth VM excels at it. In fact, modern AI and graphics compilers
-            like <strong>PyTorch, Halide, and Triton</strong> all use this exact split: a nimble host language generates
-            and dispatches tight GPU kernels.
+            There is an awkward truth about graphics cards that every GPU programmer discovers the hard way:
+            <strong>GPUs are awful at being in charge.</strong> A GPU can multiply a million floats before you blink,
+            but it hates allocating textures, running a one-time setup pass on boot, deciding whether to run 1 or 4
+            simulation sub-steps per frame, or swapping buffers in order.
           </p>
           <p>
-            In Stage 2, our <code>prelude.fs</code> uses <code>CREATE ... DOES&gt;</code> to define
-            <code>: PINGPONG: GPU-NEW-PINGPONG CREATE , DOES&gt; @ ;</code>! Writing <code>256 256 PINGPONG: FIELD</code>
-            allocates two GPU textures and stores their integer handle inside our 64 KB RAM. Then <code>KERNEL: ... ;KERNEL</code>
-            compiles the Stage 1 shader body into a WebGPU pipeline, and a plain Forth <code>DO ... LOOP</code> drives
-            <strong>4 GPU diffusion passes per animation frame</strong> before calling <code>PRESENT</code> once:
+            That is why every serious modern GPU framework — <strong>PyTorch</strong>, <strong>Halide</strong>,
+            <strong>Triton</strong>, and game render graphs — splits the world cleanly into two tiers: a flexible
+            <em>host language</em> on the CPU that acts as the conductor, and razor-thin <em>compute kernels</em>
+            on the GPU that act as the orchestra.
           </p>
-          <pre class="story-code">256 256 PINGPONG: FIELD    \\ Host Forth allocates 2 GPU textures (handle in RAM)
 
-KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU compute shader
-  IX IY     PX@ 0.24 *     \\ 5-tap heat blur + decay + mouse brush
-  ...
+          <div class="callout">
+            <div class="callout-title">The Handle Pattern: How 64 KB Commands Megabytes of VRAM</div>
+            <p style="margin-bottom:0">
+              How can a tiny 64 KB byte array control a multi-megabyte floating-point GPU texture without blowing past
+              its memory limit? The exact same way Unix handles gigabyte files or React handles DOM nodes:
+              <strong>integer handles</strong>. When Forth runs <code>256 256 PINGPONG: FIELD</code>, our
+              <code>CREATE ... DOES&gt;</code> word asks WebGPU to allocate two textures in VRAM and stores just one
+              tiny 4-byte integer ID (<code>1</code>) inside our 64 KB dictionary! Every time you type <code>FIELD</code>,
+              the VM simply pushes <code>1</code> onto the stack.
+            </p>
+          </div>
+
+          <h3>Why Loop 4 Times on the CPU Before Drawing Once?</h3>
+          <p>
+            Consider simulating heat diffusing across a metal plate. Each GPU compute pass looks at a pixel and its
+            4 immediate neighbors (up, down, left, right) and averages them — meaning heat can travel at most
+            <strong>1 pixel per pass</strong>. If you only run 1 pass per frame, heat crawls like molasses.
+          </p>
+          <p>
+            With Stage 2's host VM, you don't need to rewrite a giant 9×9 shader blur. You simply write a plain Forth
+            <code>4 0 DO ... LOOP</code> inside <code>: FRAME</code>! Four times per animation frame, the 64 KB VM
+            commands WebGPU to dispatch <code>DIFFUSE</code> and flip the ping-pong buffers — and only <em>after</em>
+            all 4 sub-steps finish does it call <code>FIELD PRESENT</code> to draw a single crisp frame to your screen:
+          </p>
+          <pre class="story-code">256 256 PINGPONG: FIELD    \\ 1. Allocate 2 VRAM textures; save handle 1 in RAM
+
+KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
+  IX IY     PX@ 0.24 *     \\    5-tap cross heat blur + gentle decay
+  IX 1 + IY PX@ 0.19 * +
+  IX 1 - IY PX@ 0.19 * +
+  IX IY 1 + PX@ 0.19 * +
+  IX IY 1 - PX@ 0.19 * +
+  0.992 *
+  ...                      \\    + orbiting hot ember &amp; interactive mouse brush
   PX! ;KERNEL
 
-: FRAME                    \\ Host Forth runs 4 GPU compute dispatches + 1 blit!
+: FRAME                    \\ 3. Host Forth runs 4 GPU compute steps + 1 screen blit!
   4 0 DO
     DIFFUSE FIELD DISPATCH
     FIELD SWAP-BUFFERS
   LOOP
   FIELD PRESENT ;</pre>
+          <p>
+            Even cleaner: remember how Stage 1's Game of Life had to check <code>FRAME 1.0 &lt;</code> on
+            <em>every single pixel of every single frame forever</em> just to seed the board on frame 0? With Stage 2
+            staging (Preset 04), you compile <strong>two separate GPU kernels</strong> — <code>SEED-BOARD</code> and
+            <code>EVOLVE</code> — dispatch <code>SEED-BOARD</code> <em>once</em> at startup, and then let
+            <code>: FRAME</code> run pure <code>EVOLVE</code> forever with zero startup branches!
+          </p>
           <div class="story-hero-actions" style="margin-top:16px;">
             <button class="btn primary" data-open-s2="staged-heat">Launch Stage 2 · 4-Pass GPU Heat Diffusion →</button>
             <button class="btn" data-open-s2="staged-ca">Launch Stage 2 · Two-Kernel Game of Life →</button>
           </div>
+          <p class="chapter-bridge">
+            Our tiny CPU computer can now direct entire fleets of GPU passes. Yet inside each GPU pass, one last wall remains: every thread is still completely blind to its neighbors until the frame ends. What happens when we break that silence?
+          </p>
         </section>
 
         <!-- PART III DIVIDER + CHAPTER 11 -->
@@ -925,70 +992,189 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU compute shader
               <button class="btn primary" data-open-s3="butterfly-sum">Open in Stage 3 Warp Lab →</button>
             </div>
           </div>
+          <p class="chapter-bridge">
+            Collapsing 32 numbers into a single sum is a neat trick — yet in real GPU work you rarely want to throw away the intermediate positions. What happens when every thread needs its own running total, or when you have to sort 32 scrambled numbers without a single <code>if</code> or array write?
+          </p>
         </section>
 
         <!-- CHAPTER 12 -->
-        <section id="ch-12" class="chapter epilogue">
-          <div class="chapter-num">CHAPTER 12 · SCANS, REGISTER SORTING &amp; DUAL BACKENDS</div>
-          <h2>Three More Parallel Superpowers — And Why Subgroups Beat Shared RAM</h2>
+        <section id="ch-12" class="chapter">
+          <div class="chapter-num">CHAPTER 12 · COLLECTIVE ALGORITHMS WITHOUT RAM</div>
+          <h2>Running Totals &amp; Sorting Without Memory (Prefix Scan &amp; Bitonic Sort)</h2>
+
+          <h3>Puzzle 1: How Do You Run <code>array.filter()</code> on a GPU?</h3>
           <p>
-            Once you have cross-lane stack shuffles (<code>SHFL-XOR</code>, <code>SHFL-UP</code>, <code>SHFL-DOWN</code>)
-            plus branchless <code>SELECT</code>, three famous GPU algorithms collapse into tiny Forth one-liners:
+            Ask any JavaScript developer to filter an array and they will write <code>items.filter(keep)</code> without
+            blinking. Under the hood, JavaScript walks the array one item at a time and calls <code>result.push(x)</code>
+            whenever <code>keep(x)</code> is true.
+          </p>
+          <p>
+            Now try doing that across <strong>32 GPU threads running at the exact same instant</strong>. Suppose lanes
+            <code>0, 2, 3, 5</code> pass the filter and lanes <code>1, 4</code> fail. Lane <code>5</code> wants to write
+            its value into the compacted output array — <strong>but at what index?</strong> It cannot call
+            <code>result.push()</code> because 32 threads fighting over one length counter would serialize everything!
+            Lane <code>5</code> needs to know <em>how many lanes to its left (<code>0..4</code>) passed the filter</em>.
+          </p>
+          <p>
+            That operation has a legendary name in parallel computing: <strong>Prefix Scan</strong> (running cumulative
+            totals). Feed <code>[1, 0, 1, 1, 0, 1]</code> into a prefix scan and you get <code>[1, 1, 2, 3, 3, 4]</code> —
+            telling every single passing lane its exact destination index simultaneously, with zero locks!
+          </p>
+          <p>
+            Using Hillis and Steele's algorithm, a 32-lane prefix scan takes just <strong>5 steps</strong> of
+            <code>SHFL-UP ( val delta -- leftVal )</code> (pull from <code>lane - delta</code>) combined with
+            branchless <code>SELECT</code> so lanes with <code>lane &lt; delta</code> keep their own value untouched:
+          </p>
+          <pre class="story-code">: SCAN-STEP ( x delta -- x' )
+  OVER OVER SHFL-UP      \\ pull running total from (lane - delta)
+  ROT DUP ROT +          \\ add it to my own value
+  ROT LANE-ID &lt;=         \\ am I at or to the right of delta?
+  SELECT ;               \\ branchlessly pick summed vs. untouched!
+
+\\ Run with delta = 1, 2, 4, 8, 16 -> [1, 1, 1...] becomes [1, 2, 3, ..., 32]!</pre>
+          <div style="margin-bottom: 24px;">
+            <button class="btn" data-open-s3="prefix-scan">Step Through Prefix Scan in Stage 3 (Lab 02) →</button>
+          </div>
+
+          <h3>Puzzle 2: Sorting 32 Numbers When You Aren't Allowed to Branch</h3>
+          <p>
+            Every sorting algorithm taught in job interviews — Quicksort, Mergesort, Timsort — makes
+            <em>data-dependent</em> decisions: "if element A is smaller than pivot, jump left; otherwise jump right."
+            On a 32-lane lockstep GPU warp, data-dependent jumping causes warp divergence and chaotic RAM traffic.
+          </p>
+          <p>
+            In 1968, computer scientist Ken Batcher invented an astonishing alternative called
+            <strong>Bitonic Sort</strong>: a <em>fixed choreography</em> of pairwise swaps that
+            <strong>never depends on the input values</strong>. Every lane always exchanges registers with a
+            predetermined <code>SHFL-XOR</code> partner, computes both <code>MIN</code> and <code>MAX</code>, and
+            uses branchless <code>SELECT</code> to decide whether its position should keep the smaller or larger value.
+          </p>
+          <p>
+            How can fixed blind swaps possibly sort arbitrary numbers? By building alternating up-and-down ramps
+            (a <em>bitonic sequence</em> — climbing up, then climbing down like a mountain peak) of size 2, then 4,
+            then 8, then 16, and finally merging two opposing 16-lane ramps into one spotless ascending staircase
+            <code>[0, 1, 2, …, 31]</code>. All 15 stages run <strong>entirely inside hardware registers</strong> —
+            zero RAM allocations, zero loops, zero <code>if</code> statements!
           </p>
 
-          <div class="roadmap-grid">
-            <div class="roadmap-card active">
-              <div class="roadmap-tag">LAB 02 · PREFIX SCAN</div>
-              <h3>Running Totals (Hillis-Steele)</h3>
-              <p>
-                Turns <code>[1, 1, 1, …]</code> into <code>[1, 2, 3, …, 32]</code> in 5 steps using <code>SHFL-UP</code>
-                (pull from <code>lane - delta</code>) + <code>SELECT</code>. Prefix scan is the secret backbone of GPU
-                array filtering (<code>.filter()</code> on a GPU!) and radix sort.
-              </p>
-              <button class="btn" style="margin-top:10px;" data-open-s3="prefix-scan">Open Lab 02 →</button>
+          <div class="plate" id="plate10">
+            <div class="plate-head">
+              <span>INTERACTIVE 10 · LIVE 15-STAGE REGISTER-ONLY BITONIC SORT</span>
+              <span id="p10Badge" class="probe-readout"></span>
             </div>
-            <div class="roadmap-card active">
-              <div class="roadmap-tag">LAB 03 · BITONIC SORT</div>
-              <h3>32-Lane Register Sorting</h3>
-              <p>
-                Sorts 32 scrambled numbers into a perfect ascending staircase <code>[0..31]</code> in 15 fixed
-                <code>SHFL-XOR</code> + <code>MIN</code>/<code>MAX</code> compare-and-swap stages —
-                <strong>zero RAM writes and zero <code>if</code> statements!</strong>
-              </p>
-              <button class="btn" style="margin-top:10px;" data-open-s3="bitonic-pass">Open Lab 03 →</button>
-            </div>
-            <div class="roadmap-card active">
-              <div class="roadmap-tag">LAB 04 · HAAR WAVELET</div>
-              <h3>1D Signal Transform</h3>
-              <p>
-                In just 8 words of Forth, adjacent pairs (<code>1 SHFL-XOR</code>) split a 32-sample wave into
-                smooth low-frequency averages (even lanes) and sharp high-frequency edge details (odd lanes) — the
-                foundation of JPEG2000 &amp; audio analysis.
-              </p>
-              <button class="btn" style="margin-top:10px;" data-open-s3="haar-wavelet">Open Lab 04 →</button>
+            <p class="plate-prompt">
+              <strong>Watch chaos snap into order:</strong> Click through the 5 bitonic merge milestones below
+              (<code>Scrambled → 2s → 4s → 8s → 16s → Sorted 0..31</code>). Look at how the bars first form little
+              up-and-down mountain peaks (bitonic pairs/quads/halves) before locking into a perfect staircase!
+            </p>
+            <div class="p1-buttons" id="p10Buttons"></div>
+            <div id="p10Narrator" class="p3-narrator"></div>
+            <div id="p10Viz" class="warp-viz-body" style="min-height:210px;"></div>
+            <div class="plate-foot">
+              <span class="plate-paradigm">Paradigm: Data-oblivious sorting networks — deterministic register choreography with zero branches.</span>
+              <button class="btn primary" data-open-s3="bitonic-pass">Step All 15 Stages in Stage 3 (Lab 03) →</button>
             </div>
           </div>
 
-          <div class="callout" style="margin-top:22px;">
-            <div class="callout-title">Honest Browser Reality: Native <code>subgroups</code> vs. Portable <code>var&lt;workgroup&gt;</code></div>
-            <p>
-              Hardware warp shuffles (<code>enable subgroups;</code>) are shipped in <strong>Chrome &amp; Edge</strong>,
-              but still experimental or unavailable in stable <strong>Safari &amp; Firefox</strong>.
-            </p>
-            <p style="margin-bottom:0">
-              So Stage 3 compiles every Warp-Forth program into <strong>both</strong> WGSL backends at once:
-              1 single-cycle register instruction on Chrome (<code>subgroupShuffleXor</code>), and a 100% portable
-              4-line shared-memory fallback (<code>wg_scratch[lane] = v; workgroupBarrier(); ...</code>) that works on
-              every WebGPU browser. On Chrome, hit <strong>Run 65k GPU Bench</strong> in Stage 3 to verify both against
-              the CPU simulator and measure the real hardware microsecond difference!
-            </p>
+          <p class="chapter-bridge">
+            We have summed 32 lanes in 5 hops, scanned running totals without locks, and sorted 32 numbers without touching RAM. One last stop before we close the book: splitting a live signal into frequencies — and confronting the messy reality of 2026 browser support.
+          </p>
+        </section>
+
+        <!-- CHAPTER 13 -->
+        <section id="ch-13" class="chapter">
+          <div class="chapter-num">CHAPTER 13 · SIGNALS &amp; SILICON REALITY</div>
+          <h2>Splitting Signals in 8 Words — And Why Hardware Crossbars Win</h2>
+
+          <h3>The 8-Word Haar Wavelet (How Compression Sees the World)</h3>
+          <p>
+            Look at any row of 32 brightness samples from a photo or an audio wave: most neighboring samples are nearly
+            identical, except where a sharp edge or drum hit occurs. In 1909, mathematician Alfréd Haar discovered the
+            simplest possible way to separate <em>smooth shape</em> from <em>sharp detail</em>: take every adjacent pair
+            <code>(a, b)</code> and replace them with their <strong>average</strong> <code>(a + b) / 2</code> and their
+            <strong>difference</strong> <code>(b - a) / 2</code>.
+          </p>
+          <p>
+            Wherever the signal is flat, the difference collapses to <code>0</code> — which is why wavelets power
+            JPEG2000 image compression and audio analysis. On our 32-lane warp, every adjacent pair
+            (<code>0↔1</code>, <code>2↔3</code>, …) is literally <code>1 SHFL-XOR</code> away! Even lanes keep the
+            smooth average, odd lanes keep the edge detail — the entire transform is 8 words of Forth:
+          </p>
+          <pre class="story-code">: HAAR ( x -- coeff )
+  DUP 1 SHFL-XOR         \\ exchange with my immediate neighbor (lane XOR 1)
+  OVER OVER + 0.5 *      \\ smooth average: (a + b) * 0.5
+  -ROT - 0.5 *           \\ sharp edge detail: (b - a) * 0.5
+  LANE-ID 1 BIT-AND 0 &gt;  \\ am I an odd lane?
+  SELECT ;               \\ even lanes keep avg, odd lanes keep detail!</pre>
+          <div style="margin-bottom: 24px;">
+            <button class="btn" data-open-s3="haar-wavelet">Inspect Haar Wavelet in Stage 3 (Lab 04) →</button>
           </div>
 
-          <div class="story-hero-actions" style="margin-top: 24px;">
+          <h3>Silicon Reality: Native <code>subgroups</code> vs. Portable Shared Memory</h3>
+          <p>
+            There is one catch we should be completely honest about. Hardware warp shuffles
+            (<code>enable subgroups;</code> in WGSL) are shipped by default in <strong>Chrome &amp; Edge</strong>,
+            but remain experimental or absent in stable <strong>Safari &amp; Firefox</strong>.
+          </p>
+          <p>
+            Rather than locking half the web out — or abandoning real hardware shuffles — Stage 3 compiles every
+            Warp-Forth program into <strong>both WGSL backends simultaneously</strong>. Look at the exact code Kerkis
+            emits for a single <code>16 SHFL-XOR</code> word on each backend:
+          </p>
+
+          <div class="compare-grid">
+            <div class="compare-box compare-good">
+              <div class="p1-label">Native Subgroups (Chrome / Edge · 1 Cycle)</div>
+              <pre class="story-code">let t2: f32 = subgroupShuffleXor(t0, 16u);</pre>
+            </div>
+            <div class="compare-box">
+              <div class="p1-label">Portable Fallback (All WebGPU Browsers)</div>
+              <pre class="story-code">wg_scratch[lane] = t0;
+workgroupBarrier();
+let t2: f32 = wg_scratch[lane ^ 16u];
+workgroupBarrier();</pre>
+            </div>
+          </div>
+
+          <p>
+            That comparison makes the hardware trade-off viscerally clear: without subgroups, every single shuffle has
+            to spill to on-chip workgroup RAM and stall all 32 threads at two synchronization barriers. With subgroups,
+            values jump straight across hardware registers in one line. When you open <strong>Stage 3</strong> on Chrome
+            and hit <strong>Run 65k GPU Bench</strong>, Kerkis dispatches <em>both</em> shaders across 65,536 threads,
+            verifies that both match our 32-lane CPU simulator (<code>✓</code>), and prints their real microsecond timings side by side!
+          </p>
+        </section>
+
+        <!-- EPILOGUE -->
+        <section id="epilogue" class="chapter epilogue">
+          <div class="chapter-num">EPILOGUE · THE LOOM COMPLETED</div>
+          <h2>What Removing Every Escape Hatch Taught Us</h2>
+          <p>
+            Step back and look at the machine we just wove together — and why this instrument is called
+            <strong>Kerkis (<em>κερκίς</em>)</strong>:
+          </p>
+          <ul class="story-list">
+            <li>The <strong>vertical warp threads</strong> are the 262,144 pixels of Stage 1 and the 32 synchronized silicon lanes of Stage 3 — marching downward in parallel, never drifting out of step.</li>
+            <li>The <strong>horizontal shuttle</strong> is Forth itself: a tiny stack sliding cleanly left to right across space-delimited words, and a 64 KB <code>ArrayBuffer</code> director threading multi-pass shaders together in Stage 2.</li>
+          </ul>
+          <p>
+            You will probably never ship a production SaaS app in Forth — and you don't need to. The real reward of
+            spending a weekend inside a restrictive virtual machine is what stays in your head when you return to
+            TypeScript, Rust, or Python: you start seeing <strong>composition</strong> instead of temporary-variable
+            clutter, <strong>symbolic evaluation</strong> instead of mysterious compilers, <strong>branchless dataflow</strong>
+            instead of nested conditionals, <strong>immutable state transitions</strong> instead of tangled mutation,
+            and <strong>collective parallel primitives</strong> instead of locks.
+          </p>
+          <p>
+            The monograph ends here — the lab is yours. Pick any of the three instruments below, break the code on
+            purpose, scrub the stack, rewind RAM, and watch what happens:
+          </p>
+
+          <div class="story-hero-actions" style="margin-top: 22px;">
             <button id="epilogueOpenWb" class="btn primary">Stage 1 · Pixels Workbench →</button>
             <button class="btn primary" data-open-s2="staged-heat">Stage 2 · 64 KB RAM VM →</button>
-            <button class="btn primary" data-open-s3="butterfly-sum">Stage 3 · Warp Labs →</button>
-            <a href="#ch-00" class="btn">Back to Top ↑</a>
+            <button class="btn primary" data-open-s3="bitonic-pass">Stage 3 · Warp Labs →</button>
+            <a href="#ch-00" class="btn">Read From Ch. 00 ↑</a>
           </div>
         </section>
       </article>
@@ -1603,6 +1789,123 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU compute shader
       }
     });
     renderP9();
+
+    // --- Interactive 10: Live 15-Stage Register-Only Bitonic Sort Scrubber (Ch. 12) ---
+    const lab3 = STAGE3_LABS.find((l) => l.id === "bitonic-pass")!;
+    const p10Sim = simulateWarp32(lab3.code, lab3.inputs);
+    const p10Buttons = container.querySelector("#p10Buttons")!;
+    const p10Badge = container.querySelector("#p10Badge")!;
+    const p10Narrator = container.querySelector("#p10Narrator")!;
+    const p10Viz = container.querySelector("#p10Viz")!;
+
+    // Collect the SELECT indices marking the end of each of the 15 BCAS stages!
+    const bcasEnds: number[] = [];
+    const bcasShuffles: number[] = [];
+    p10Sim.steps.forEach((s, idx) => {
+      if (s.word === "SELECT") bcasEnds.push(idx);
+      if (s.word === "SHFL-XOR") bcasShuffles.push(idx);
+    });
+    const p10LoadIdx = p10Sim.steps.findIndex((s) => s.word === "LOAD");
+
+    const p10Milestones = [
+      {
+        label: "0 · Scrambled",
+        valStepIdx: p10LoadIdx,
+        arcStepIdx: -1,
+        text: "Starting chaos: 32 shuffled numbers (0..31) sitting in 32 separate thread registers. Zero RAM arrays will be touched.",
+      },
+      {
+        label: "1 · Pairs (2s)",
+        valStepIdx: bcasEnds[0] ?? p10LoadIdx,
+        arcStepIdx: bcasShuffles[0] ?? -1,
+        text: "After stage 1 (k=2, j=1): adjacent pairs form alternating up-and-down ramps (2-element bitonic peaks)!",
+      },
+      {
+        label: "2 · Quads (4s)",
+        valStepIdx: bcasEnds[2] ?? p10LoadIdx,
+        arcStepIdx: bcasShuffles[1] ?? -1,
+        text: "After 3 stages (k=4): groups of 4 lanes alternate ascending, descending, ascending, descending — tiny mountains!",
+      },
+      {
+        label: "3 · Octets (8s)",
+        valStepIdx: bcasEnds[5] ?? p10LoadIdx,
+        arcStepIdx: bcasShuffles[3] ?? -1,
+        text: "After 6 stages (k=8): four clean 8-lane slopes appear — up, down, up, down — ready to merge across 8 lanes.",
+      },
+      {
+        label: "4 · Halves (16s)",
+        valStepIdx: bcasEnds[9] ?? p10LoadIdx,
+        arcStepIdx: bcasShuffles[6] ?? -1,
+        text: "After 10 stages (k=16): look at the giant single mountain peak! Lanes 0..15 climb UP, lanes 16..31 descend DOWN — one full 32-lane bitonic sequence!",
+      },
+      {
+        label: "5 · Sorted 0..31",
+        valStepIdx: bcasEnds[14] ?? p10LoadIdx,
+        arcStepIdx: bcasShuffles[10] ?? -1,
+        text: "After all 15 stages (k=32): the mountain collapses into a spotless ascending staircase [0, 1, 2, …, 31] purely inside GPU registers!",
+      },
+    ];
+
+    let p10Active = 4; // Start on the dramatic "giant mountain peak (Halves 16s)" so clicking "Sorted 0..31" gives an instant thrill!
+    p10Buttons.innerHTML = p10Milestones
+      .map((m, i) => `<button class="btn preset-chip" data-p10="${i}">${esc(m.label)}</button>`)
+      .join("");
+
+    const renderP10 = () => {
+      const m = p10Milestones[p10Active] ?? p10Milestones[0];
+      const valStep = p10Sim.steps[m.valStepIdx];
+      const arcStep = m.arcStepIdx >= 0 ? p10Sim.steps[m.arcStepIdx] : null;
+      const vals = valStep ? valStep.lanesTopAfter : lab3.inputs;
+      const arcs = arcStep ? arcStep.arcs : [];
+      const maxAbs = Math.max(1, ...vals.map((v) => Math.abs(v)));
+
+      p10Badge.textContent = `${m.label} · [ ${Math.round(vals[0])}, ${Math.round(vals[1])}, …, ${Math.round(vals[31])} ]`;
+      p10Narrator.innerHTML = `<strong>${esc(m.label)}:</strong> ${esc(m.text)}`;
+      p10Buttons.querySelectorAll(".btn").forEach((el, i) => {
+        el.classList.toggle("primary", i === p10Active);
+      });
+
+      const svgW = 720;
+      const svgH = 74;
+      const laneX = (l: number) => ((l + 0.5) / 32) * svgW;
+      const arcPaths = arcs
+        .map((a) => {
+          const x1 = laneX(a.fromLane);
+          const x2 = laneX(a.toLane);
+          const midX = (x1 + x2) / 2;
+          const lift = Math.min(svgH - 6, 14 + Math.abs(a.toLane - a.fromLane) * 3.5);
+          const color = a.fromLane < a.toLane ? "#f04b24" : "#4cc9c0";
+          return `<path d="M ${x1.toFixed(1)} ${svgH - 4} Q ${midX.toFixed(1)} ${(svgH - lift).toFixed(1)} ${x2.toFixed(1)} ${svgH - 4}" fill="none" stroke="${color}" stroke-width="1.35" stroke-opacity="0.65" />`;
+        })
+        .join("");
+
+      const bars = vals
+        .map((v, l) => {
+          const hPct = Math.max(6, Math.round((Math.abs(v) / maxAbs) * 100));
+          return `<div class="lane-col ${p10Active === 5 ? "sorted-hit" : ""}" title="Lane ${l}: ${v}">
+            <div class="lane-val">${Math.round(v)}</div>
+            <div class="lane-bar-wrap"><div class="lane-bar" style="height:${hPct}%"></div></div>
+            <div class="lane-idx">${l}</div>
+          </div>`;
+        })
+        .join("");
+
+      p10Viz.innerHTML = `
+        <svg class="warp-arcs-svg" style="height:${svgH}px" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">
+          ${arcPaths || `<text x="${svgW / 2}" y="${svgH / 2}" text-anchor="middle" fill="#656c78" font-size="11" font-family="monospace">Click stages 1 → 5 above to watch bitonic peaks form and snap into [0..31]!</text>`}
+        </svg>
+        <div class="lanes-grid" style="min-height:92px;">${bars}</div>
+      `;
+    };
+
+    p10Buttons.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-p10]");
+      if (btn?.dataset.p10) {
+        p10Active = Number(btn.dataset.p10);
+        renderP10();
+      }
+    });
+    renderP10();
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
