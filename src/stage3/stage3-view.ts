@@ -235,39 +235,45 @@ export function createStage3View(
       benchOut.textContent = "WebGPU unavailable (CPU 32-lane sim active)";
       return;
     }
+    if (benchBtn.disabled) return;
+    benchBtn.disabled = true;
     benchOut.textContent = "Running 65,536-lane GPU dispatch...";
 
-    const maxDiff = (arr: number[]) => {
-      let m = 0;
-      for (let i = 0; i < 32; i++) {
-        m = Math.max(m, Math.abs((arr[i] ?? 0) - (lastSim!.outputs[i] ?? 0)));
+    try {
+      const maxDiff = (arr: number[]) => {
+        let m = 0;
+        for (let i = 0; i < 32; i++) {
+          m = Math.max(m, Math.abs((arr[i] ?? 0) - (lastSim!.outputs[i] ?? 0)));
+        }
+        return m;
+      };
+
+      const wgRes = await gpuWarp.runBenchmark(lastCompile.wgslWorkgroup!, "workgroup", currentInputs);
+      let sgText = "Subgroups: N/A on browser";
+      if (gpuWarp.hasSubgroups) {
+        const sgRes = await gpuWarp.runBenchmark(lastCompile.wgslSubgroups!, "subgroups", currentInputs);
+        if (sgRes.ok) {
+          const sgErr = maxDiff(sgRes.firstWarpOutput);
+          const sgParity = sgErr < 1e-3 ? "✓" : `Δ=${sgErr.toFixed(2)}`;
+          const t = sgRes.gpuUs !== null ? `${sgRes.gpuUs.toFixed(0)} µs` : `${sgRes.wallMs.toFixed(2)} ms`;
+          sgText = `Subgroups ${sgParity}: ${t}`;
+        } else {
+          sgText = `Subgroups err: ${sgRes.error}`;
+        }
       }
-      return m;
-    };
 
-    const wgRes = await gpuWarp.runBenchmark(lastCompile.wgslWorkgroup!, "workgroup", currentInputs);
-    let sgText = "Subgroups: N/A on browser";
-    if (gpuWarp.hasSubgroups) {
-      const sgRes = await gpuWarp.runBenchmark(lastCompile.wgslSubgroups!, "subgroups", currentInputs);
-      if (sgRes.ok) {
-        const sgErr = maxDiff(sgRes.firstWarpOutput);
-        const sgParity = sgErr < 1e-3 ? "✓" : `Δ=${sgErr.toFixed(2)}`;
-        const t = sgRes.gpuUs !== null ? `${sgRes.gpuUs.toFixed(0)} µs` : `${sgRes.wallMs.toFixed(2)} ms`;
-        sgText = `Subgroups ${sgParity}: ${t}`;
-      } else {
-        sgText = `Subgroups err: ${sgRes.error}`;
+      if (!wgRes.ok) {
+        benchOut.textContent = `GPU error: ${wgRes.error}`;
+        return;
       }
-    }
 
-    if (!wgRes.ok) {
-      benchOut.textContent = `GPU error: ${wgRes.error}`;
-      return;
+      const wgErr = maxDiff(wgRes.firstWarpOutput);
+      const wgParity = wgErr < 1e-3 ? "✓" : `Δ=${wgErr.toFixed(2)}`;
+      const wgTime = wgRes.gpuUs !== null ? `${wgRes.gpuUs.toFixed(0)} µs` : `${wgRes.wallMs.toFixed(2)} ms`;
+      benchOut.textContent = `Workgroup ${wgParity}: ${wgTime} · ${sgText}`;
+    } finally {
+      benchBtn.disabled = false;
     }
-
-    const wgErr = maxDiff(wgRes.firstWarpOutput);
-    const wgParity = wgErr < 1e-3 ? "✓" : `Δ=${wgErr.toFixed(2)}`;
-    const wgTime = wgRes.gpuUs !== null ? `${wgRes.gpuUs.toFixed(0)} µs` : `${wgRes.wallMs.toFixed(2)} ms`;
-    benchOut.textContent = `Workgroup ${wgParity}: ${wgTime} · ${sgText}`;
   };
 
   const loadLab = (id: string) => {

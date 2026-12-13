@@ -62,6 +62,12 @@ describe("Stage 3 Warp-Forth Compiler & 32-Lane Simulator", () => {
     expect(sim.outputs).toEqual(Array.from({ length: 32 }, (_, i) => i));
   });
 
+  it("rejects empty or comment-only warp kernels cleanly", () => {
+    const res = compileWarpForth(`\\ empty`);
+    expect(res.ok).toBe(false);
+    expect(res.error?.message).toMatch(/empty/i);
+  });
+
   it("enforces strictly branchless warp uniformity by rejecting IF blocks", () => {
     const comp1 = compileWarpForth(`LOAD LANE-ID 16 < IF 1 SHFL-XOR THEN STORE`);
     expect(comp1.ok).toBe(false);

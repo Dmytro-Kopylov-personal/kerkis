@@ -92,6 +92,44 @@ describe("ForthItcVm (Stage 2 64 KB ITC VM)", () => {
     expect(res.error).toMatch(/step limit/i);
   });
 
+  it("preserves caller IP across nested EXECUTE calls inside colon words", () => {
+    const vm = new ForthItcVm();
+    const res = vm.eval(`
+      : DOUBLE  DUP + ;
+      : APPLY-TWICE  DUP >R EXECUTE R> EXECUTE ;
+      3 ' DOUBLE APPLY-TWICE
+    `);
+    expect(res.ok, res.error).toBe(true);
+    expect(vm.getDataStack()).toEqual([12]);
+  });
+
+  it("rejects compile-only control words in interpret mode and rolls back unclosed colons", () => {
+    const vm = new ForthItcVm();
+    const beforeHere = vm.HERE;
+    const beforeLatest = vm.LATEST;
+
+    const rIf = vm.eval(`1 IF 2 THEN`);
+    expect(rIf.ok).toBe(false);
+    expect(rIf.error).toMatch(/can only be used inside/i);
+
+    const rUnclosed = vm.eval(`: FORGOT-SEMI 1 2 +`);
+    expect(rUnclosed.ok).toBe(false);
+    expect(rUnclosed.error).toMatch(/missing `;`/i);
+    expect(vm.STATE).toBe(0);
+    expect(vm.HERE).toBe(beforeHere);
+    expect(vm.LATEST).toBe(beforeLatest);
+  });
+
+  it("supports ALIGN after odd-byte ALLOT before compiling cells", () => {
+    const vm = new ForthItcVm();
+    const res = vm.eval(`
+      CREATE RAW 3 ALLOT ALIGN 99 ,
+      RAW 4 + @
+    `);
+    expect(res.ok, res.error).toBe(true);
+    expect(vm.getDataStack()).toEqual([99]);
+  });
+
   it("rolls back HERE, LATEST, and STATE when a colon definition fails mid-compile", () => {
     const vm = new ForthItcVm();
     const beforeHere = vm.HERE;

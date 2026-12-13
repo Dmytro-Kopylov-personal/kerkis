@@ -240,6 +240,14 @@ export function compileForthKernel(source: string): CompileResult {
   const entryCallStack =
     mainTokens.length === 0 && wordsMap.has("MAIN") ? ["MAIN"] : [];
 
+  if (entryTokens.length === 0) {
+    return fail(tokens, wordsList, {
+      tokenIndex: 0,
+      message: "Kernel is empty — push a color and finish with `PX!`.",
+      hint: "Example: `0.94 0.30 0.16 RGB PX!` or define `: MAIN ... PX! ;`.",
+    });
+  }
+
   // Phase 2: Symbolic stack execution -> SSA WGSL
   let nextSsa = 0;
   let nextMerge = 0;

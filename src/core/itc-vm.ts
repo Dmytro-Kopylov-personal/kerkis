@@ -385,18 +385,23 @@ export class ForthItcVm {
       return;
     }
 
-    // Enter threaded execution (DOCOL or DODOES)
-    this.rpush(0); // Sentinel 0 stops inner interpreter loop
-    if (cw === 0) {
-      this.IP = this.W + 4;
-    } else {
-      // DODOES: push parameter field address, jump to DOES> body at `cw`
-      this.push(this.W + 4);
-      this.IP = cw;
-    }
+    // Save caller IP so nested EXECUTE inside a colon definition resumes cleanly
+    const savedIp = this.IP;
+    try {
+      this.rpush(0); // Sentinel 0 stops this nested inner-interpreter loop
+      if (cw === 0) {
+        this.IP = this.W + 4;
+      } else {
+        // DODOES: push parameter field address, jump to DOES> body at `cw`
+        this.push(this.W + 4);
+        this.IP = cw;
+      }
 
-    while (this.IP !== 0) {
-      this.stepNext();
+      while (this.IP !== 0) {
+        this.stepNext();
+      }
+    } finally {
+      this.IP = savedIp;
     }
   }
 
@@ -517,6 +522,10 @@ export class ForthItcVm {
         }
 
         throw new Error(`Unknown word: "${tok}"`);
+      }
+
+      if (this.STATE !== 0) {
+        throw new Error("Unclosed colon definition — missing `;`.");
       }
 
       if (recordSnapshot && source.trim().length > 0) {
@@ -809,6 +818,9 @@ export class ForthItcVm {
       if (next < DICT_START || next >= this.SP) throw new Error("ALLOT out of RAM bounds");
       this.HERE = next;
     });
+    this.addPrimitive("ALIGN", () => {
+      this.HERE = this.align4(this.HERE);
+    });
     this.addPrimitive(",", () => this.comma(this.pop()));
 
     // 5. Compiler & Metaprogramming Words
@@ -875,10 +887,17 @@ export class ForthItcVm {
       this.push(xt);
     });
 
+    const requireCompile = (word: string) => {
+      if (this.STATE === 0) {
+        throw new Error(`\`${word}\` can only be used inside a \`: NAME ... ;\` definition.`);
+      }
+    };
+
     // Structured Control Flow Immediate Words (compile-time backpatching in RAM!)
     this.addPrimitive(
       "IF",
       () => {
+        requireCompile("IF");
         this.comma(this.xt0Branch);
         this.push(this.HERE);
         this.comma(0); // placeholder offset
@@ -889,6 +908,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "ELSE",
       () => {
+        requireCompile("ELSE");
         this.comma(this.xtBranch);
         const elsePatchAddr = this.HERE;
         this.comma(0);
@@ -902,6 +922,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "THEN",
       () => {
+        requireCompile("THEN");
         const patchAddr = this.pop();
         this.writeCell(patchAddr, this.HERE - patchAddr);
       },
@@ -911,6 +932,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "BEGIN",
       () => {
+        requireCompile("BEGIN");
         this.push(this.HERE);
       },
       FLAG_IMMEDIATE,
@@ -919,6 +941,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "UNTIL",
       () => {
+        requireCompile("UNTIL");
         const dest = this.pop();
         this.comma(this.xt0Branch);
         this.comma(dest - this.HERE);
@@ -929,6 +952,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "AGAIN",
       () => {
+        requireCompile("AGAIN");
         const dest = this.pop();
         this.comma(this.xtBranch);
         this.comma(dest - this.HERE);
@@ -939,6 +963,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "DO",
       () => {
+        requireCompile("DO");
         this.comma(this.xtDo);
         this.push(this.HERE);
       },
@@ -948,6 +973,7 @@ export class ForthItcVm {
     this.addPrimitive(
       "LOOP",
       () => {
+        requireCompile("LOOP");
         const loopStart = this.pop();
         this.comma(this.xtLoop);
         this.comma(loopStart - this.HERE);

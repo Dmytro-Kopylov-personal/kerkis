@@ -1645,6 +1645,7 @@ workgroupBarrier();</pre>
 
     // Preset chips for Plates 04, 05, 06
     const p4Editor = container.querySelector("#p4Editor") as HTMLTextAreaElement;
+    const p4Status = container.querySelector("#p4Status") as HTMLElement;
     const p4Presets: Record<string, string> = {
       default: lesson4.code,
       moire: lesson4.code.replace("12.0", "28.0"),
@@ -1656,10 +1657,13 @@ workgroupBarrier();</pre>
         if (!next) return;
         p4Editor.value = next;
         p4Handle.engine.setSource(next);
+        p4Status.textContent = "Live";
+        p4Status.style.color = "var(--ok)";
       });
     });
 
     const p5Editor = container.querySelector("#p5Editor") as HTMLTextAreaElement;
+    const p5Status = container.querySelector("#p5Status") as HTMLElement;
     const p5Presets: Record<string, string> = {
       default: lesson5.code,
       fine: lesson5.code.replace("8.0", "16.0"),
@@ -1671,6 +1675,8 @@ workgroupBarrier();</pre>
         if (!next) return;
         p5Editor.value = next;
         p5Handle.engine.setSource(next);
+        p5Status.textContent = "Live";
+        p5Status.style.color = "var(--ok)";
       });
     });
 
@@ -1850,7 +1856,13 @@ workgroupBarrier();</pre>
       // If standing on SHFL-XOR, display the next `+` values if available OR show the swapped incoming values!
       const displayVals = step.lanesTopAfter;
       const maxAbs = Math.max(1, ...displayVals.map((v) => Math.abs(v)));
-      p9Badge.textContent = `${lm.label} · ${step.arcs.length} register transfers`;
+      const detailTag =
+        step.word === "SHFL-XOR"
+          ? `${step.arcs.length} register transfers (incoming partner values)`
+          : step.word === "+"
+            ? "grand total = 528 on all 32 lanes"
+            : "32 initial inputs";
+      p9Badge.textContent = `${lm.label} · ${detailTag}`;
       p9Narrator.innerHTML = `<strong>${esc(lm.label)}:</strong> ${esc(lm.text)}`;
       p9Buttons.querySelectorAll(".btn").forEach((el, i) => {
         el.classList.toggle("primary", i === p9Active);

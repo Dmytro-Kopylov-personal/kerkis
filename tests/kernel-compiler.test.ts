@@ -114,6 +114,12 @@ describe("compileForthKernel", () => {
     expect(leftover.error?.message).toMatch(/Stack not empty/);
   });
 
+  it("rejects empty or comment-only kernels with a helpful hint", () => {
+    const res = compileForthKernel(`\\ just a comment`);
+    expect(res.ok).toBe(false);
+    expect(res.error?.message).toMatch(/empty/i);
+  });
+
   it("marks usedPingPong only when PX@ is used", () => {
     const staticKernel = compileForthKernel(`X Y 0.5 RGB PX!`);
     expect(staticKernel.usedPingPong).toBe(false);

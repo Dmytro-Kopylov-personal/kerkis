@@ -17,6 +17,6 @@ npm run dev
 ## Verification
 
 ```bash
-npm test      # 27 Vitest unit tests across Stages 1–3
+npm test      # 32 Vitest unit tests across Stages 1–3
 npm run build # Strict tsc --noEmit + Vite static bundle
 ```

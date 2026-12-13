@@ -404,22 +404,25 @@ export class WebGpuComputeEngine {
       [3, 3, 1],
     );
     this.device.queue.submit([enc.finish()]);
-    await buf.mapAsync(GPUMapMode.READ);
-    const u16 = new Uint16Array(buf.getMappedRange());
-    for (let dy = 0; dy < 3; dy++) {
-      const rowOffsetU16 = (dy * bytesPerRow) / 2;
-      for (let dx = 0; dx < 3; dx++) {
-        const base = rowOffsetU16 + dx * 4;
-        out.set(`${x0 + dx},${y0 + dy}`, [
-          f16ToF32(u16[base]),
-          f16ToF32(u16[base + 1]),
-          f16ToF32(u16[base + 2]),
-          f16ToF32(u16[base + 3]),
-        ]);
+    try {
+      await buf.mapAsync(GPUMapMode.READ);
+      const u16 = new Uint16Array(buf.getMappedRange());
+      for (let dy = 0; dy < 3; dy++) {
+        const rowOffsetU16 = (dy * bytesPerRow) / 2;
+        for (let dx = 0; dx < 3; dx++) {
+          const base = rowOffsetU16 + dx * 4;
+          out.set(`${x0 + dx},${y0 + dy}`, [
+            f16ToF32(u16[base]),
+            f16ToF32(u16[base + 1]),
+            f16ToF32(u16[base + 2]),
+            f16ToF32(u16[base + 3]),
+          ]);
+        }
       }
+      buf.unmap();
+    } finally {
+      buf.destroy();
     }
-    buf.unmap();
-    buf.destroy();
     return out;
   }
 }

@@ -19,6 +19,7 @@ export class WebGpuWarpEngine {
   private querySet: GPUQuerySet | null = null;
   private queryResolveBuf: GPUBuffer | null = null;
   private queryReadBuf: GPUBuffer | null = null;
+  private busy = false;
 
   private constructor(device: GPUDevice, hasSubgroups: boolean, hasTimestamps: boolean) {
     this.device = device;
@@ -73,6 +74,16 @@ export class WebGpuWarpEngine {
     backend: "subgroups" | "workgroup",
     firstWarpInputs: number[],
   ): Promise<WarpBenchResult> {
+    if (this.busy) {
+      return {
+        ok: false,
+        backend,
+        gpuUs: null,
+        wallMs: 0,
+        firstWarpOutput: [],
+        error: "Benchmark already in progress.",
+      };
+    }
     if (backend === "subgroups" && !this.hasSubgroups) {
       return {
         ok: false,
@@ -84,84 +95,105 @@ export class WebGpuWarpEngine {
       };
     }
 
-    const mod = this.device.createShaderModule({ code: wgsl });
-    const info = await mod.getCompilationInfo();
-    const errs = info.messages.filter((m) => m.type === "error");
-    if (errs.length > 0) {
+    this.busy = true;
+    try {
+      const mod = this.device.createShaderModule({ code: wgsl });
+      const info = await mod.getCompilationInfo();
+      const errs = info.messages.filter((m) => m.type === "error");
+      if (errs.length > 0) {
+        return {
+          ok: false,
+          backend,
+          gpuUs: null,
+          wallMs: 0,
+          firstWarpOutput: [],
+          error: errs.map((e) => `L${e.lineNum}: ${e.message}`).join("\n"),
+        };
+      }
+
+      const pipeline = await this.device.createComputePipelineAsync({
+        layout: "auto",
+        compute: { module: mod, entryPoint: "main" },
+      });
+
+      // Tile the 32 sample inputs across all 65,536 elements
+      const hostIn = new Float32Array(ELEMENT_COUNT);
+      for (let i = 0; i < ELEMENT_COUNT; i++) {
+        hostIn[i] = firstWarpInputs[i & 31] ?? 0;
+      }
+      this.device.queue.writeBuffer(this.inBuf, 0, hostIn);
+
+      const bindGroup = this.device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.inBuf } },
+          { binding: 1, resource: { buffer: this.outBuf } },
+        ],
+      });
+
+      const t0 = performance.now();
+      const enc = this.device.createCommandEncoder();
+      const passDesc: GPUComputePassDescriptor =
+        this.hasTimestamps && this.querySet
+          ? {
+              timestampWrites: {
+                querySet: this.querySet,
+                beginningOfPassWriteIndex: 0,
+                endOfPassWriteIndex: 1,
+              },
+            }
+          : {};
+      const pass = enc.beginComputePass(passDesc);
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bindGroup);
+      pass.dispatchWorkgroups(ELEMENT_COUNT / 32);
+      pass.end();
+
+      enc.copyBufferToBuffer(this.outBuf, 0, this.readBuf, 0, 32 * 4);
+      if (this.hasTimestamps && this.querySet && this.queryResolveBuf && this.queryReadBuf) {
+        enc.resolveQuerySet(this.querySet, 0, 2, this.queryResolveBuf, 0);
+        enc.copyBufferToBuffer(this.queryResolveBuf, 0, this.queryReadBuf, 0, 16);
+      }
+      this.device.queue.submit([enc.finish()]);
+
+      await this.readBuf.mapAsync(GPUMapMode.READ);
+      let outSlice: number[] = [];
+      try {
+        outSlice = Array.from(new Float32Array(this.readBuf.getMappedRange()).slice());
+      } finally {
+        this.readBuf.unmap();
+      }
+
+      let gpuUs: number | null = null;
+      if (this.hasTimestamps && this.queryReadBuf) {
+        await this.queryReadBuf.mapAsync(GPUMapMode.READ);
+        try {
+          const ts = new BigUint64Array(this.queryReadBuf.getMappedRange());
+          const ns = Number(ts[1] - ts[0]);
+          if (ns >= 0 && ns < 1e9) gpuUs = ns / 1000;
+        } finally {
+          this.queryReadBuf.unmap();
+        }
+      }
+
+      return {
+        ok: true,
+        backend,
+        gpuUs,
+        wallMs: performance.now() - t0,
+        firstWarpOutput: outSlice,
+      };
+    } catch (err) {
       return {
         ok: false,
         backend,
         gpuUs: null,
         wallMs: 0,
         firstWarpOutput: [],
-        error: errs.map((e) => `L${e.lineNum}: ${e.message}`).join("\n"),
+        error: err instanceof Error ? err.message : String(err),
       };
+    } finally {
+      this.busy = false;
     }
-
-    const pipeline = await this.device.createComputePipelineAsync({
-      layout: "auto",
-      compute: { module: mod, entryPoint: "main" },
-    });
-
-    // Tile the 32 sample inputs across all 65,536 elements
-    const hostIn = new Float32Array(ELEMENT_COUNT);
-    for (let i = 0; i < ELEMENT_COUNT; i++) {
-      hostIn[i] = firstWarpInputs[i & 31] ?? 0;
-    }
-    this.device.queue.writeBuffer(this.inBuf, 0, hostIn);
-
-    const bindGroup = this.device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.inBuf } },
-        { binding: 1, resource: { buffer: this.outBuf } },
-      ],
-    });
-
-    const t0 = performance.now();
-    const enc = this.device.createCommandEncoder();
-    const passDesc: GPUComputePassDescriptor =
-      this.hasTimestamps && this.querySet
-        ? {
-            timestampWrites: {
-              querySet: this.querySet,
-              beginningOfPassWriteIndex: 0,
-              endOfPassWriteIndex: 1,
-            },
-          }
-        : {};
-    const pass = enc.beginComputePass(passDesc);
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bindGroup);
-    pass.dispatchWorkgroups(ELEMENT_COUNT / 32);
-    pass.end();
-
-    enc.copyBufferToBuffer(this.outBuf, 0, this.readBuf, 0, 32 * 4);
-    if (this.hasTimestamps && this.querySet && this.queryResolveBuf && this.queryReadBuf) {
-      enc.resolveQuerySet(this.querySet, 0, 2, this.queryResolveBuf, 0);
-      enc.copyBufferToBuffer(this.queryResolveBuf, 0, this.queryReadBuf, 0, 16);
-    }
-    this.device.queue.submit([enc.finish()]);
-
-    await this.readBuf.mapAsync(GPUMapMode.READ);
-    const outSlice = Array.from(new Float32Array(this.readBuf.getMappedRange()).slice());
-    this.readBuf.unmap();
-
-    let gpuUs: number | null = null;
-    if (this.hasTimestamps && this.queryReadBuf) {
-      await this.queryReadBuf.mapAsync(GPUMapMode.READ);
-      const ts = new BigUint64Array(this.queryReadBuf.getMappedRange());
-      const ns = Number(ts[1] - ts[0]);
-      if (ns >= 0 && ns < 1e9) gpuUs = ns / 1000;
-      this.queryReadBuf.unmap();
-    }
-
-    return {
-      ok: true,
-      backend,
-      gpuUs,
-      wallMs: performance.now() - t0,
-      firstWarpOutput: outSlice,
-    };
   }
 }

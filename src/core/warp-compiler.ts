@@ -118,6 +118,14 @@ export function compileWarpForth(source: string): WarpCompileResult {
         : [];
   const entryCallStack = mainTokens.length === 0 && wordsMap.has("MAIN") ? ["MAIN"] : [];
 
+  if (entryTokens.length === 0) {
+    return failWarp(tokens, wordsList, {
+      tokenIndex: 0,
+      message: "Warp kernel is empty — start with `LOAD` and finish with `STORE`.",
+      hint: "Example: `LOAD 16 SHFL-XOR STORE` or define `: MAIN ... STORE ;`.",
+    });
+  }
+
   let nextSsa = 0;
   const stack: StackItem[] = [];
   const trace: WarpTraceStep[] = [];
