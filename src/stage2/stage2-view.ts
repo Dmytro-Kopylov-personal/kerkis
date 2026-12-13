@@ -26,7 +26,66 @@ function clamp01(x: number): number {
 export interface Stage2Controller {
   mount: () => Promise<void>;
   setActive: (active: boolean) => void;
+  loadPreset: (presetId: string) => Promise<void>;
 }
+
+const STAGE2_GUIDE_HTML = `
+  <div class="ref-panel-inner">
+    <div class="ref-head">
+      <div>
+        <strong>Stage 2 · 64 KB ITC Forth VM Guide &amp; Word Reference</strong>
+        <span class="ref-sub">Everything in this VM lives inside one flat <code>new ArrayBuffer(65536)</code> — zero JS objects, zero GC.</span>
+      </div>
+      <button id="s2CloseRefBtn" class="btn">Close (Esc)</button>
+    </div>
+
+    <div class="ref-howto">
+      <span><strong>1. Pick a preset</strong> above or edit code in Pane 1 and hit <strong>Boot &amp; Run</strong>.</span>
+      <span><strong>2. Poke the live REPL</strong> at the bottom of Pane 1 (or click a quick chip like <code>HERE .</code> or <code>WORDS</code>).</span>
+      <span><strong>3. Click any word</strong> in Pane 3's Dictionary to decode its exact 32-bit cells inside RAM in Pane 4.</span>
+      <span><strong>4. Time-travel RAM:</strong> click any earlier <code>#snapshot</code> pill in Pane 3 to restore all 64 KB byte-for-byte via <code>ram.slice()</code>.</span>
+    </div>
+
+    <div class="ref-grid">
+      <div class="ref-group">
+        <div class="ref-group-title">3 Codeword Types (Pane 3 &amp; 4)</div>
+        <div class="ref-row"><code>PRIM</code> <span>Codeword &lt; 0: jumps straight into a built-in JS primitive function.</span></div>
+        <div class="ref-row"><code>DOCOL</code> <span>Codeword = 0: colon word (<code>: NAME ... ;</code>). Steps through XT addresses until <code>EXIT</code>.</span></div>
+        <div class="ref-row"><code>DODOES</code> <span>Codeword &gt; 0: created by <code>CREATE ... DOES&gt;</code>. Pushes its data address, then runs the shared <code>DOES&gt;</code> body!</span></div>
+        <div class="ref-row"><code>IMM</code> <span>Runs <em>during compilation</em> (used to backpatch jump offsets for <code>IF</code>/<code>ELSE</code>/<code>THEN</code>/<code>DO</code>/<code>LOOP</code>).</span></div>
+      </div>
+
+      <div class="ref-group">
+        <div class="ref-group-title">Metaprogramming &amp; Physical RAM</div>
+        <div class="ref-row"><code>: NAME ... ;</code> <span>Compile a new colon word into RAM at <code>HERE</code></span></div>
+        <div class="ref-row"><code>CREATE</code> <code>,</code> <code>ALLOT</code> <span>Lay down a header &amp; allocate raw 32-bit cells/bytes</span></div>
+        <div class="ref-row"><code>DOES&gt;</code> <span>Attach shared runtime behavior to a <code>CREATE</code> defining word</span></div>
+        <div class="ref-row"><code>VARIABLE</code> <code>CONSTANT</code> <code>ARRAY</code> <span>Bootstrapped in Forth inside <code>prelude.fs</code>!</span></div>
+        <div class="ref-row"><code>@</code> <code>!</code> <code>C@</code> <code>C!</code> <span>Read/write 32-bit cell or 8-bit byte at RAM address</span></div>
+        <div class="ref-row"><code>HERE</code> <code>LATEST</code> <code>STATE</code> <span>Inspect VM's own pointers in <code>0x0000..0x000C</code></span></div>
+      </div>
+
+      <div class="ref-group">
+        <div class="ref-group-title">Stack, Math &amp; Control Flow (32-bit Ints)</div>
+        <div class="ref-row"><code>DUP</code> <code>DROP</code> <code>SWAP</code> <code>OVER</code> <code>ROT</code> <code>2DUP</code> <span>Data stack ops</span></div>
+        <div class="ref-row"><code>&gt;R</code> <code>R&gt;</code> <code>R@</code> <code>DEPTH</code> <span>Return stack &amp; stack depth</span></div>
+        <div class="ref-row"><code>+</code> <code>-</code> <code>*</code> <code>/</code> <code>MOD</code> <code>ABS</code> <code>MIN</code> <code>MAX</code> <span>32-bit signed math</span></div>
+        <div class="ref-row"><code>IF ... ELSE ... THEN</code> <span>Compiled conditional (Forth true = <code>-1</code>, false = <code>0</code>)</span></div>
+        <div class="ref-row"><code>limit start DO ... LOOP</code> <span>Counted loop (<code>I</code> pushes index)</span></div>
+        <div class="ref-row"><code>.</code> <code>.S</code> <code>CR</code> <code>WORDS</code> <span>Print top, dump stack, list dictionary</span></div>
+      </div>
+
+      <div class="ref-group">
+        <div class="ref-group-title">Host → GPU Staging Seam</div>
+        <div class="ref-row"><code>w h PINGPONG: NAME</code> <span>Allocates 2 GPU textures &amp; stores handle in RAM via <code>CREATE..DOES&gt;</code></span></div>
+        <div class="ref-row"><code>KERNEL: NAME ... ;KERNEL</code> <span>Compiles Stage-1 Forth body to WebGPU WGSL &amp; registers pipeline handle</span></div>
+        <div class="ref-row"><code>kernel field DISPATCH</code> <span>Runs 1 GPU compute pass (<code>prevTex → nextTex</code>)</span></div>
+        <div class="ref-row"><code>field SWAP-BUFFERS</code> <span>Flips ping-pong textures (<code>texA ↔ texB</code>)</span></div>
+        <div class="ref-row"><code>field PRESENT</code> <span>Blits front texture to canvas once per frame</span></div>
+      </div>
+    </div>
+  </div>
+`;
 
 interface StagedField {
   id: number;
@@ -302,13 +361,16 @@ export function createStage2View(
     mounted = true;
 
     toolbarContainer.innerHTML = `
-      <select id="s2PresetSelect" class="lesson-select"></select>
-      <button id="s2RunBtn" class="btn primary">Boot &amp; Run</button>
-      <button id="s2PlayBtn" class="btn">Pause GPU</button>
-      <button id="s2ResetBtn" class="btn">Hard Reset RAM</button>
+      <select id="s2PresetSelect" class="lesson-select" title="Choose a Stage 2 VM / Staging preset"></select>
+      <button id="s2RunBtn" class="btn primary" title="Reset 64 KB RAM and execute the script">Boot &amp; Run</button>
+      <button id="s2PlayBtn" class="btn" title="Pause or resume : FRAME GPU loop">Pause GPU</button>
+      <button id="s2ResetBtn" class="btn" title="Reload preset from clean boot">Reset</button>
+      <button id="s2RefBtn" class="btn" title="Open 64 KB VM guide &amp; Forth word reference">? Guide</button>
     `;
 
     container.innerHTML = `
+      <div id="s2RefDrawer" class="ref-drawer" hidden>${STAGE2_GUIDE_HTML}</div>
+
       <section class="lesson-bar">
         <div class="lesson-meta">
           <div class="lesson-headline">
@@ -333,10 +395,17 @@ export function createStage2View(
             <span>1 · Host Forth Script &amp; Live REPL</span>
             <div class="pane-head-right"><span>Real 64 KB ArrayBuffer VM</span></div>
           </div>
-          <div class="pane-sub">Write Forth with <code>CREATE ... DOES&gt;</code>, loops, and <code>KERNEL: ... ;KERNEL</code>. Press <strong>Boot &amp; Run</strong> or type live commands in the REPL below.</div>
+          <div class="pane-sub">Edit Forth above &amp; click <strong>Boot &amp; Run</strong>, or click a quick chip / type live commands in <code>ok&gt;</code> below.</div>
           <div class="editor-wrap">
             <textarea id="s2Editor" class="code-input" spellcheck="false"></textarea>
             <div id="s2ReplOut" class="repl-out"></div>
+            <div class="preset-strip" style="padding:4px 10px;border-top:1px solid var(--border);background:#101216;">
+              <span class="preset-label">Quick REPL:</span>
+              <button class="btn preset-chip" data-repl="HERE .">HERE .</button>
+              <button class="btn preset-chip" data-repl=".S">.S</button>
+              <button class="btn preset-chip" data-repl="WORDS">WORDS</button>
+              <button class="btn preset-chip" data-repl=": TRIPLE DUP DUP + + ;  7 TRIPLE .">: TRIPLE ... ; 7 TRIPLE .</button>
+            </div>
             <div class="repl-row">
               <span class="repl-prompt">ok&gt;</span>
               <input id="s2ReplIn" class="repl-input" placeholder="Type Forth and press Enter (e.g. 5 +10 .  or  WORDS  or  HERE .)" />
@@ -382,6 +451,9 @@ export function createStage2View(
     runScriptBtn = toolbarContainer.querySelector("#s2RunBtn")!;
     playBtn = toolbarContainer.querySelector("#s2PlayBtn")!;
     resetVmBtn = toolbarContainer.querySelector("#s2ResetBtn")!;
+    const s2RefBtn = toolbarContainer.querySelector("#s2RefBtn") as HTMLButtonElement;
+    const s2RefDrawer = container.querySelector("#s2RefDrawer") as HTMLElement;
+    const s2CloseRefBtn = container.querySelector("#s2CloseRefBtn") as HTMLButtonElement;
     presetSummary = container.querySelector("#s2Summary")!;
     stageStatus = container.querySelector("#s2Status")!;
     regRibbon = container.querySelector("#s2RegRibbon")!;
@@ -414,11 +486,19 @@ export function createStage2View(
       playBtn.classList.toggle("primary", running);
     });
 
-    replInput.addEventListener("keydown", async (e) => {
-      if (e.key !== "Enter") return;
-      const line = replInput.value.trim();
+    const toggleRef = (open?: boolean) => {
+      const next = open ?? s2RefDrawer.hidden;
+      s2RefDrawer.hidden = !next;
+      s2RefBtn.classList.toggle("primary", next);
+    };
+    s2RefBtn.addEventListener("click", () => toggleRef());
+    s2CloseRefBtn.addEventListener("click", () => toggleRef(false));
+    window.addEventListener("keydown", (e) => {
+      if (visible && e.key === "Escape" && !s2RefDrawer.hidden) toggleRef(false);
+    });
+
+    const execReplLine = (line: string) => {
       if (!line || !vm) return;
-      replInput.value = "";
       appendLog(`> ${line}`);
       const res = vm.eval(line, true);
       if (!res.ok) {
@@ -429,6 +509,18 @@ export function createStage2View(
       hasFrameWord = vm.findXT("FRAME") !== 0;
       selectedDictAddr = vm.LATEST;
       renderVmState();
+    };
+
+    container.querySelectorAll<HTMLElement>("[data-repl]").forEach((btn) => {
+      btn.addEventListener("click", () => execReplLine(btn.dataset.repl!));
+    });
+
+    replInput.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const line = replInput.value.trim();
+      if (!line) return;
+      replInput.value = "";
+      execReplLine(line);
     });
 
     dictList.addEventListener("click", (e) => {
@@ -495,6 +587,10 @@ export function createStage2View(
       visible = active;
       container.hidden = !active;
       toolbarContainer.hidden = !active;
+    },
+    async loadPreset(presetId: string) {
+      if (!mounted) await mount();
+      await loadPreset(presetId);
     },
   };
 }

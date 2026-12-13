@@ -130,6 +130,58 @@ body {
   color: var(--accent);
 }
 
+.ch-link.ch-part {
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.part-toc {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.part-pill {
+  display: block;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border-hi);
+  border-radius: 4px;
+  text-decoration: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-dim);
+  transition: border-color 0.12s, color 0.12s;
+}
+
+.part-pill strong {
+  color: var(--accent);
+}
+
+.part-pill:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.part-divider {
+  margin: 44px 0 6px;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, var(--accent-soft), transparent);
+  border-left: 3px solid var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+
+@media (max-width: 780px) {
+  .part-toc {
+    grid-template-columns: 1fr;
+  }
+}
+
 .story-host {
   flex: 1;
   min-height: 0;

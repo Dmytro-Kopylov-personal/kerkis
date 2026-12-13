@@ -1,7 +1,10 @@
 import { CpuFallbackEngine, evaluatePixelProbe } from "../core/cpu-probe.ts";
+import { DICT_START, ForthItcVm } from "../core/itc-vm.ts";
 import { compileForthKernel } from "../core/kernel-compiler.ts";
 import type { ConcreteValue } from "../core/types.ts";
+import { simulateWarp32 } from "../core/warp-sim.ts";
 import { STAGE1_LESSONS } from "../lessons/stage1.ts";
+import { STAGE3_LABS } from "../lessons/stage3.ts";
 
 function clamp01(x: number): number {
   return Math.min(1, Math.max(0, Number.isFinite(x) ? x : 0));
@@ -35,7 +38,7 @@ export interface StoryController {
 export function createStoryView(
   container: HTMLElement,
   onOpenWorkbench: (lessonId: string, customCode?: string) => void,
-  onOpenStage?: (mode: "stage2" | "stage3") => void,
+  onOpenStage?: (mode: "stage2" | "stage3", itemId?: string) => void,
 ): StoryController {
   let mounted = false;
   let active = true;
@@ -80,21 +83,27 @@ export function createStoryView(
       <article class="story-column">
         <!-- PROLOGUE / HERO -->
         <header class="story-hero">
-          <div class="story-kicker">STAGE 1 MONOGRAPH · FOR WEB DEVELOPERS CURIOUS ABOUT STACK MACHINES &amp; GPUS</div>
+          <div class="story-kicker">3-PART INTERACTIVE MONOGRAPH · FOR WEB DEVELOPERS CURIOUS ABOUT STACK MACHINES, VMS &amp; GPUS</div>
           <h1 class="story-title">Kerkis <span class="story-greek">κερκίς</span></h1>
           <p class="story-subtitle">
             What happens when you throw away <code>let</code>, objects, garbage collection, and
-            <code>if</code> statements — and run a tiny 1970s language on 262,144 graphics-card threads at once?
+            <code>if</code> statements — and run a tiny 1970s language inside a 64 KB byte array and across 262,144 GPU threads?
           </p>
           <p class="story-lead">
             In ancient Greek, a <em>kerkis</em> is the wooden shuttle slid across vertical warp threads on a loom.
-            This page is a friendly, zero-jargon interactive walkthrough: if you know basic JavaScript and CSS,
-            you already know enough to follow every single line. We start from <em>"I have never heard of Forth,
-            stack machines, or GPU shaders"</em> and work up to a live Game of Life running on your graphics card.
+            This monograph walks you calmly through <strong>all three stages</strong> with zero prerequisites beyond
+            everyday JavaScript and CSS: <strong>Part I</strong> (Stack &amp; Pixels), <strong>Part II</strong>
+            (a real 64 KB RAM computer &amp; metaprogramming), and <strong>Part III</strong> (32 GPU threads passing
+            stack values sideways in hardware registers).
           </p>
+          <div class="part-toc">
+            <a href="#ch-00" class="part-pill"><strong>Part I</strong> · Stack &amp; Pixels (Ch. 00–07)</a>
+            <a href="#ch-08" class="part-pill"><strong>Part II</strong> · 64 KB RAM &amp; Staging (Ch. 08–10)</a>
+            <a href="#ch-11" class="part-pill"><strong>Part III</strong> · Warp-as-a-Stack (Ch. 11–12)</a>
+          </div>
           <div class="story-hero-actions">
             <a href="#ch-00" class="btn primary">Start From Zero (Ch. 00) ↓</a>
-            <button id="heroOpenWb" class="btn">Skip straight to Workbench →</button>
+            <button id="heroOpenWb" class="btn">Jump to Stage 1 Workbench →</button>
           </div>
         </header>
 
@@ -666,105 +675,319 @@ RGB PX!</pre>
           </ul>
         </section>
 
-        <!-- CHAPTER 08: DEEP DIVE INTO STAGES 2 & 3 -->
-        <section id="ch-08" class="chapter epilogue">
-          <div class="chapter-num">CHAPTER 08 · WHAT COMES NEXT</div>
-          <h2>Going Deeper Down the Machine: Stages 2 &amp; 3</h2>
+        <!-- PART II DIVIDER + CHAPTER 08 -->
+        <div class="part-divider">PART II · STAGE 2 — A REAL 64 KB RAM COMPUTER &amp; METAPROGRAMMING</div>
+
+        <section id="ch-08" class="chapter">
+          <div class="chapter-num">CHAPTER 08 · FLAT LINEAR MEMORY &amp; THREADED CODE</div>
+          <h2>Inside a 64 KB Toy Computer (One Single <code>ArrayBuffer</code>)</h2>
           <p>
-            Stage 1 gives you the feel of Forth's stack, symbolic compilation, branchless math, and GPU ping-pong
-            state. Yet we deliberately hid two huge, mind-bending ideas for later so your brain doesn't melt on day one.
-            Here is what Stages 2 and 3 unlock — in plain developer terms:
+            Look back at Part I for a moment and notice a subtle cheat: <strong>TypeScript</strong> was still doing the
+            compiling for you behind the scenes. That is awesome for learning Forth expressions and GPU shaders,
+            but it hides the single coolest thing about real Forth: <strong>the entire language runtime can live inside
+            one flat byte buffer</strong> — with zero JavaScript objects, zero closures, and zero garbage collection.
+          </p>
+          <p>
+            In Stage 2, Kerkis boots a genuine 32-bit Forth virtual machine inside a single
+            <code>new ArrayBuffer(65536)</code> (64 kilobytes — smaller than a single React bundle!). We lay two
+            overlapping JavaScript views over the exact same bytes: a <code>Uint8Array</code> for reading ASCII word
+            names byte-by-byte, and an <code>Int32Array</code> for reading 4-byte integers and memory addresses.
           </p>
 
-          <div class="deep-stage-card">
-            <div class="roadmap-tag">STAGE 2 · LIVE NOW · RAM &amp; METAPROGRAMMING ("A TINY COMPUTER IN ONE ARRAYBUFFER")</div>
-            <h3>Why Stage 1 Isn't the Whole Story of Forth</h3>
-            <p>
-              In Stage 1, <strong>TypeScript</strong> was still doing the compiling for you behind the scenes.
-              That teaches Forth expressions, but it hides Forth's wildest superpower: <strong>a real Forth VM can
-              inspect, rewrite, and extend its own compiler at runtime</strong> — using nothing more than one flat
-              <code>64 KB ArrayBuffer</code> (literally <code>new Uint8Array(65536)</code>, with zero JS objects and
-              zero garbage collection!).
-            </p>
-            <p>
-              Think of that single 64 KB buffer as a miniature physical computer:
-            </p>
-            <div class="mem-strip-diagram">
-              <div class="mem-seg mem-sys"><span>0x0000</span><strong>SysVars</strong></div>
-              <div class="mem-seg mem-dict"><span>0x0100 ↑</span><strong>Dictionary (Words &amp; Code)</strong></div>
-              <div class="mem-seg mem-free"><span>···</span><strong>Free RAM</strong></div>
-              <div class="mem-seg mem-sp"><span>↓ 0xE000</span><strong>Data Stack</strong></div>
-              <div class="mem-seg mem-rp"><span>↓ 0xF000</span><strong>Return Stack</strong></div>
-            </div>
-            <p>
-              Inside that RAM, every word you define is just a tiny linked-list entry containing a list of integer
-              addresses pointing to other words — executed by a 10-line <code>while</code> loop (called
-              <em>Indirect Threaded Code</em>). Even better, with just ~25 built-in JS primitives, words like
-              <code>IF</code>, <code>ELSE</code>, <code>THEN</code>, <code>VARIABLE</code>, and
-              <code>CREATE ... DOES&gt;</code> are <strong>written in Forth itself</strong> — letting you invent brand-new
-              language keywords on the fly, like writing your own <code>class</code> or <code>struct</code> keyword in 3 lines.
-            </p>
-            <p>
-              <strong>How Stage 2 connects to WebGPU (Heterogeneous Staging):</strong> Instead of forcing messy loops
-              and resource setup onto the GPU, the CPU Forth VM becomes the <em>stage director</em> — allocating
-              textures, compiling GPU kernels inside <code>KERNEL: ... ;KERNEL</code>, and driving multi-pass
-              simulations (like 4-pass fluid diffusion or reaction-diffusion) right from Forth:
-            </p>
-            <pre class="story-code">512 512 PINGPONG: FIELD    \\ Host Forth allocates two GPU textures!
-
-KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
-  IX IY     FIELD PX@  0.20 *
-  IX 1 + IY FIELD PX@  0.20 * +
-  IX 1 - IY FIELD PX@  0.20 * +
-  IX IY 1 + FIELD PX@  0.20 * +
-  IX IY 1 - FIELD PX@  0.20 * +
-  FIELD PX! ;KERNEL
-
-: FRAME                    \\ Host Forth runs 4 GPU passes per screen frame
-  4 0 DO  DIFFUSE FIELD DISPATCH  FIELD SWAP-BUFFERS  LOOP
-  FIELD PRESENT ;</pre>
-            <p>
-              <strong>The visual payoff:</strong> Because the entire computer lives in one 64 KB byte array, saving a
-              snapshot is literally <code>ram.slice()</code>. Stage 2 gives you a live <strong>64 KB RAM bar</strong>,
-              a clickable Dictionary byte decoder, a live REPL, and instant <strong>time-travel rewind</strong>.
-            </p>
-            <button id="openStage2Btn" class="btn primary">Launch Stage 2 · 64 KB RAM VM →</button>
+          <div class="mem-strip-diagram">
+            <div class="mem-seg mem-sys"><span>0x0000</span><strong>SysVars</strong></div>
+            <div class="mem-seg mem-dict"><span>0x0100 ↑</span><strong>Dictionary (Words &amp; Code)</strong></div>
+            <div class="mem-seg mem-free"><span>···</span><strong>Free RAM</strong></div>
+            <div class="mem-seg mem-sp"><span>↓ 0xE000</span><strong>Data Stack</strong></div>
+            <div class="mem-seg mem-rp"><span>↓ 0xF000</span><strong>Return Stack</strong></div>
           </div>
 
-          <div class="deep-stage-card">
-            <div class="roadmap-tag">STAGE 3 · LIVE NOW · LANES &amp; COLLECTIVES ("WHEN 32 STACKS TALK SIDEWAYS")</div>
-            <h3>Breaking Out of Isolated Pixels</h3>
-            <p>
-              In Stage 1, every pixel is a hermit: pixel 0 and pixel 1 cannot share values directly during a frame
-              (they have to wait until next frame and read via <code>PX@</code>).
-            </p>
-            <p>
-              Modern GPUs have a secret superpower exposed in WebGPU's <code>subgroups</code> extension:
-              the 32 neighboring threads marching together in a warp can <strong>pass the top of their stack sideways
-              directly into a neighbor's hardware register</strong> — in a single clock cycle, without touching RAM at all!
-            </p>
-            <p>
-              Imagine 32 workers standing in a line, each holding one number on top of their stack. If everyone runs
-              <code>16 SHFL-XOR +</code>, worker 0 swaps with worker 16, worker 1 swaps with worker 17, and everyone adds
-              their pair simultaneously. Repeat with distances <code>8</code>, <code>4</code>, <code>2</code>, and
-              <code>1</code> — and all 32 numbers are summed in just <strong>5 steps instead of 32</strong>:
-            </p>
-            <pre class="story-code">: BUTTERFLY-ADD ( x dist -- x' )  OVER SWAP SHFL-XOR + ;
+          <h3>How Does Code Live Inside a Byte Array? (Indirect Threaded Code)</h3>
+          <p>
+            In JavaScript, calling a function jumps into V8's compiled machine code. In a classic Forth VM, there is
+            no AST and no bytecode compiler — just a linked list of words sitting end-to-end in RAM! When you type
+            <code>: DOUBLE DUP + ;</code>, the VM writes a tiny record starting at byte address <code>HERE</code>:
+          </p>
+          <div class="trace-table">
+            <div class="trace-row trace-head">
+              <span>Field</span>
+              <span>What's stored in the 64 KB ArrayBuffer</span>
+              <span>Size</span>
+            </div>
+            <div class="trace-row">
+              <code>Link Ptr</code>
+              <span>Byte address of the previously defined word (forms a linked list)</span>
+              <code>4 bytes</code>
+            </div>
+            <div class="trace-row">
+              <code>Flags+Len</code>
+              <span>Is this word <code>IMMEDIATE</code>? Plus character count (<code>6</code> for <code>DOUBLE</code>)</span>
+              <code>1 byte</code>
+            </div>
+            <div class="trace-row">
+              <code>Name</code>
+              <span>ASCII letters <code>D O U B L E</code> padded with zeros to a 4-byte boundary</span>
+              <code>7 bytes</code>
+            </div>
+            <div class="trace-row">
+              <code>Codeword</code>
+              <span><code>&lt; 0</code> = built-in JS primitive · <code>0</code> = colon word (<code>DOCOL</code>) · <code>&gt; 0</code> = custom <code>DOES&gt;</code></span>
+              <code>4 bytes</code>
+            </div>
+            <div class="trace-row">
+              <code>Body Cells</code>
+              <span>Just a flat list of addresses: <code>[ addr(DUP), addr(+), addr(EXIT) ]</code>!</span>
+              <code>12 bytes</code>
+            </div>
+          </div>
+          <p>
+            Executing <code>DOUBLE</code> is literally a <strong>10-line <code>while</code> loop</strong> (the famous
+            Forth <em>inner interpreter</em>): read the next 4-byte address at register <code>IP</code> (Instruction
+            Pointer), advance <code>IP += 4</code>, and run that word until you hit <code>EXIT</code>. And because the
+            entire computer lives in one <code>ArrayBuffer</code>, saving a complete time-travel snapshot of the whole
+            machine is literally one line: <code>new Uint8Array(vm.ram).slice()</code>!
+          </p>
 
-: WARP-SUM ( x -- total )
-  16 BUTTERFLY-ADD   8 BUTTERFLY-ADD   4 BUTTERFLY-ADD
-   2 BUTTERFLY-ADD   1 BUTTERFLY-ADD ;</pre>
-            <p>
-              <strong>What you'll learn &amp; visualize:</strong> Stage 3 rotates our vertical single-pixel stack into a
-              <strong>32-lane horizontal warp grid</strong> with animated butterfly arcs — turning four classic parallel
-              algorithms (<strong>Sum Reduction</strong>, <strong>Prefix Scan</strong>, <strong>Bitonic Sort</strong>,
-              and <strong>1D Haar Wavelet</strong>) into tiny Forth one-liners, with a live 65k-lane GPU benchmark!
+          <div class="plate" id="plate07">
+            <div class="plate-head">
+              <span>INTERACTIVE 07 · LIVE 64 KB RAM &amp; TIME-TRAVEL EXPLORER</span>
+              <span id="p7Meta" class="probe-readout"></span>
+            </div>
+            <p class="plate-prompt">
+              <strong>Try clicking these steps in order:</strong> compile <code>DOUBLE</code> into physical RAM, run it,
+              compile <code>QUAD</code> out of two calls to <code>DOUBLE</code>, then hit <strong>Rewind to Boot</strong>
+              and watch <code>HERE</code> snap backward as all 64 KB of memory time-travels!
             </p>
-            <button id="openStage3Btn" class="btn primary">Launch Stage 3 · Warp-as-a-Stack →</button>
+            <div class="p1-buttons">
+              <button class="btn" data-p7=": DOUBLE DUP + ;">1. : DOUBLE DUP + ;</button>
+              <button class="btn" data-p7="21 DOUBLE .">2. 21 DOUBLE .</button>
+              <button class="btn" data-p7=": QUAD DOUBLE DOUBLE ;">3. : QUAD DOUBLE DOUBLE ;</button>
+              <button class="btn" data-p7="7 QUAD .">4. 7 QUAD .</button>
+              <button class="btn primary" id="p7Rewind">⏪ Rewind to Boot</button>
+            </div>
+            <div class="p1-grid" style="grid-template-columns: 1fr 1.2fr;">
+              <div class="p1-box">
+                <div class="p1-label">VM Output &amp; Registers</div>
+                <div id="p7Log" class="p1-code" style="white-space:pre-wrap;font-size:12px;"></div>
+              </div>
+              <div class="p1-box">
+                <div class="p1-label">Latest Word Decoded Directly From 64 KB RAM</div>
+                <div id="p7Decode" class="p1-code" style="white-space:pre-wrap;font-size:11.5px;"></div>
+              </div>
+            </div>
+            <div class="plate-foot">
+              <span class="plate-paradigm">Paradigm: Data-oriented linear memory &amp; threaded code — zero heap allocations, byte-exact snapshots.</span>
+              <button class="btn" data-open-s2="ram-introspection">Open in Stage 2 RAM VM →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CHAPTER 09 -->
+        <section id="ch-09" class="chapter">
+          <div class="chapter-num">CHAPTER 09 · METAPROGRAMMING WITHOUT AN AST</div>
+          <h2>Inventing New Language Keywords With <code>CREATE ... DOES&gt;</code></h2>
+          <p>
+            In TypeScript or Python, keywords like <code>const</code>, <code>class</code>, or <code>Array</code> are
+            baked into the compiler by the language authors — you can't invent a brand-new declaration keyword in 1 line.
+            In Forth, <strong>even <code>VARIABLE</code>, <code>CONSTANT</code>, and <code>ARRAY</code> aren't built into
+            the VM</strong> — they are written in Forth itself inside a 20-line boot file using two magic words:
+            <code>CREATE</code> and <code>DOES&gt;</code>.
+          </p>
+
+          <div class="callout">
+            <div class="callout-title">The JS Analogy: A Two-Stage Factory Keyword</div>
+            <p>
+              Think of <code>: ADDER  CREATE ,  DOES&gt; @ + ;</code> as a two-half recipe separated by <code>DOES&gt;</code>:
+            </p>
+            <ul class="story-list" style="margin-bottom:0">
+              <li><strong>Left of <code>DOES&gt;</code> (Build time):</strong> When you write <code>10 ADDER +10</code>, <code>CREATE</code> lays down a new dictionary header named <code>+10</code> in RAM, and <code>,</code> (comma) saves the number <code>10</code> right inside its private data slot.</li>
+              <li><strong>Right of <code>DOES&gt;</code> (Call time):</strong> Later, whenever anyone calls <code>5 +10</code>, the VM automatically pushes the RAM address of <code>+10</code>'s data slot onto the stack and runs <code>@ +</code> — fetching <code>10</code> and adding it to <code>5</code> to get <code>15</code>!</li>
+            </ul>
+          </div>
+
+          <p>
+            How does the VM pull that off in 3 lines of code? Remember the third codeword type from Chapter 08:
+            when a word's codeword is a <strong>positive RAM address</strong> (<code>DODOES</code>), calling that word
+            pushes its own data-slot address onto the stack and jumps straight to the shared code after <code>DOES&gt;</code>.
+            That means <code>CONSTANT</code> is literally <code>: CONSTANT CREATE , DOES&gt; @ ;</code>, and
+            <code>ARRAY</code> is literally <code>: ARRAY CREATE CELLS ALLOT DOES&gt; SWAP CELLS + ;</code>!
+          </p>
+
+          <div class="plate" id="plate08">
+            <div class="plate-head">
+              <span>INTERACTIVE 08 · LIVE <code>CREATE ... DOES&gt;</code> WORKSHOP</span>
+              <span id="p8Status" class="probe-readout">Live 64 KB VM</span>
+            </div>
+            <p class="plate-prompt">
+              <strong>Try this:</strong> Press <strong>Run in 64 KB VM</strong> (or add your own <code>50 ADDER +50</code> line!)
+              and inspect how <code>+10</code> and <code>+100</code> both share the exact same <code>DODOES</code> runtime pointer while holding different numbers in RAM.
+            </p>
+            <div class="p-live-grid" style="grid-template-columns: 1.2fr 1fr;">
+              <textarea id="p8Editor" class="mini-editor" spellcheck="false"></textarea>
+              <div class="p1-box" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="p1-label">Execution Output &amp; DODOES Proof</div>
+                <div id="p8Out" class="p1-code" style="white-space:pre-wrap;font-size:12px;"></div>
+                <button class="btn primary" id="p8Run">Run in 64 KB VM</button>
+              </div>
+            </div>
+            <div class="plate-foot">
+              <span class="plate-paradigm">Paradigm: Staged metaprogramming — collapse compile time and runtime to grow your own DSL keywords.</span>
+              <button class="btn" data-open-s2="create-does">Inspect Bytes in Stage 2 VM →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CHAPTER 10 -->
+        <section id="ch-10" class="chapter">
+          <div class="chapter-num">CHAPTER 10 · HETEROGENEOUS STAGING</div>
+          <h2>CPU Forth as the Stage Director for Multi-Pass GPU Shaders</h2>
+          <p>
+            Now connect Part I and Part II! GPUs hate complex orchestration (allocating textures, choosing how many passes
+            to run, swapping buffers), while a tiny CPU Forth VM excels at it. In fact, modern AI and graphics compilers
+            like <strong>PyTorch, Halide, and Triton</strong> all use this exact split: a nimble host language generates
+            and dispatches tight GPU kernels.
+          </p>
+          <p>
+            In Stage 2, our <code>prelude.fs</code> uses <code>CREATE ... DOES&gt;</code> to define
+            <code>: PINGPONG: GPU-NEW-PINGPONG CREATE , DOES&gt; @ ;</code>! Writing <code>256 256 PINGPONG: FIELD</code>
+            allocates two GPU textures and stores their integer handle inside our 64 KB RAM. Then <code>KERNEL: ... ;KERNEL</code>
+            compiles the Stage 1 shader body into a WebGPU pipeline, and a plain Forth <code>DO ... LOOP</code> drives
+            <strong>4 GPU diffusion passes per animation frame</strong> before calling <code>PRESENT</code> once:
+          </p>
+          <pre class="story-code">256 256 PINGPONG: FIELD    \\ Host Forth allocates 2 GPU textures (handle in RAM)
+
+KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU compute shader
+  IX IY     PX@ 0.24 *     \\ 5-tap heat blur + decay + mouse brush
+  ...
+  PX! ;KERNEL
+
+: FRAME                    \\ Host Forth runs 4 GPU compute dispatches + 1 blit!
+  4 0 DO
+    DIFFUSE FIELD DISPATCH
+    FIELD SWAP-BUFFERS
+  LOOP
+  FIELD PRESENT ;</pre>
+          <div class="story-hero-actions" style="margin-top:16px;">
+            <button class="btn primary" data-open-s2="staged-heat">Launch Stage 2 · 4-Pass GPU Heat Diffusion →</button>
+            <button class="btn" data-open-s2="staged-ca">Launch Stage 2 · Two-Kernel Game of Life →</button>
+          </div>
+        </section>
+
+        <!-- PART III DIVIDER + CHAPTER 11 -->
+        <div class="part-divider">PART III · STAGE 3 — WARP-AS-A-STACK (32 LANES TALKING SIDEWAYS)</div>
+
+        <section id="ch-11" class="chapter">
+          <div class="chapter-num">CHAPTER 11 · COLLECTIVE PARALLELISM</div>
+          <h2>When 32 Stacks Talk Sideways (<code>SHFL-XOR</code> &amp; Butterfly Networks)</h2>
+          <p>
+            Think back to Stage 1: every pixel's stack was a complete hermit. Pixel 0 and pixel 1 could never hand
+            values to each other during a shader pass — they could only leave notes in VRAM for the next frame via
+            <code>PX@</code>.
+          </p>
+          <p>
+            Yet inside real GPU silicon, threads don't run completely alone — they march in synchronized squads of
+            <strong>32 lanes</strong> called a <strong>warp</strong> (or <em>subgroup</em> in WebGPU). Because all 32
+            lanes sit right next to each other on the same processor core, modern GPUs include a hardware crossbar that
+            lets lane <code>i</code> <strong>read the top of a neighbor's register stack directly</strong> — in a single
+            clock cycle, with zero RAM traffic!
+          </p>
+          <p>
+            In Stage 3, we expose that hardware crossbar as a Forth word called <code>SHFL-XOR ( val mask -- partnerVal )</code>.
+            Every lane <code>i</code> exchanges its top-of-stack with lane <code>i ^ mask</code> (bitwise XOR):
+          </p>
+          <ul class="story-list">
+            <li>With <code>mask = 16</code>: lane <code>0 ↔ 16</code>, <code>1 ↔ 17</code>, …, <code>15 ↔ 31</code> swap and add simultaneously (cutting 32 values into 16 pair-sums in <strong>1 step</strong>!).</li>
+            <li>With <code>mask = 8</code>, then <code>4</code>, then <code>2</code>, then <code>1</code>: each step doubles how many inputs each lane has summed!</li>
+            <li>After just <strong>5 steps</strong> (<code>log₂(32) = 5</code> instead of a 32-iteration JS <code>for</code> loop!), <em>every single one of the 32 lanes</em> holds the grand total <code>1 + 2 + … + 32 = 528</code>!</li>
+          </ul>
+          <pre class="story-code">: STEP-XOR ( x dist -- x' )  OVER SWAP SHFL-XOR + ;
+
+: MAIN
+  LOAD                                  \\ each lane 0..31 loads its number (1..32)
+  16 STEP-XOR  8 STEP-XOR  4 STEP-XOR   \\ 5 butterfly exchanges = full 32-lane sum!
+   2 STEP-XOR  1 STEP-XOR
+  STORE ;</pre>
+
+          <div class="plate" id="plate09">
+            <div class="plate-head">
+              <span>INTERACTIVE 09 · LIVE 32-LANE BUTTERFLY REDUCTION SCRUBBER</span>
+              <span id="p9Badge" class="probe-readout"></span>
+            </div>
+            <p class="plate-prompt">
+              <strong>Watch 32 numbers sum in 5 hops:</strong> Click the 5 butterfly buttons below (<code>LOAD → 16 → 8 → 4 → 2 → 1</code>).
+              Curved arcs show values flying sideways between threads' hardware registers — <strong>vermilion</strong> flows left→right, <strong>cyan</strong> flows right→left!
+            </p>
+            <div class="p1-buttons" id="p9Buttons"></div>
+            <div id="p9Narrator" class="p3-narrator"></div>
+            <div id="p9Viz" class="warp-viz-body" style="min-height:210px;"></div>
+            <div class="plate-foot">
+              <span class="plate-paradigm">Paradigm: Collective data-parallel algorithms — replace sequential loops and locks with log₂(N) register combinators.</span>
+              <button class="btn primary" data-open-s3="butterfly-sum">Open in Stage 3 Warp Lab →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CHAPTER 12 -->
+        <section id="ch-12" class="chapter epilogue">
+          <div class="chapter-num">CHAPTER 12 · SCANS, REGISTER SORTING &amp; DUAL BACKENDS</div>
+          <h2>Three More Parallel Superpowers — And Why Subgroups Beat Shared RAM</h2>
+          <p>
+            Once you have cross-lane stack shuffles (<code>SHFL-XOR</code>, <code>SHFL-UP</code>, <code>SHFL-DOWN</code>)
+            plus branchless <code>SELECT</code>, three famous GPU algorithms collapse into tiny Forth one-liners:
+          </p>
+
+          <div class="roadmap-grid">
+            <div class="roadmap-card active">
+              <div class="roadmap-tag">LAB 02 · PREFIX SCAN</div>
+              <h3>Running Totals (Hillis-Steele)</h3>
+              <p>
+                Turns <code>[1, 1, 1, …]</code> into <code>[1, 2, 3, …, 32]</code> in 5 steps using <code>SHFL-UP</code>
+                (pull from <code>lane - delta</code>) + <code>SELECT</code>. Prefix scan is the secret backbone of GPU
+                array filtering (<code>.filter()</code> on a GPU!) and radix sort.
+              </p>
+              <button class="btn" style="margin-top:10px;" data-open-s3="prefix-scan">Open Lab 02 →</button>
+            </div>
+            <div class="roadmap-card active">
+              <div class="roadmap-tag">LAB 03 · BITONIC SORT</div>
+              <h3>32-Lane Register Sorting</h3>
+              <p>
+                Sorts 32 scrambled numbers into a perfect ascending staircase <code>[0..31]</code> in 15 fixed
+                <code>SHFL-XOR</code> + <code>MIN</code>/<code>MAX</code> compare-and-swap stages —
+                <strong>zero RAM writes and zero <code>if</code> statements!</strong>
+              </p>
+              <button class="btn" style="margin-top:10px;" data-open-s3="bitonic-pass">Open Lab 03 →</button>
+            </div>
+            <div class="roadmap-card active">
+              <div class="roadmap-tag">LAB 04 · HAAR WAVELET</div>
+              <h3>1D Signal Transform</h3>
+              <p>
+                In just 8 words of Forth, adjacent pairs (<code>1 SHFL-XOR</code>) split a 32-sample wave into
+                smooth low-frequency averages (even lanes) and sharp high-frequency edge details (odd lanes) — the
+                foundation of JPEG2000 &amp; audio analysis.
+              </p>
+              <button class="btn" style="margin-top:10px;" data-open-s3="haar-wavelet">Open Lab 04 →</button>
+            </div>
+          </div>
+
+          <div class="callout" style="margin-top:22px;">
+            <div class="callout-title">Honest Browser Reality: Native <code>subgroups</code> vs. Portable <code>var&lt;workgroup&gt;</code></div>
+            <p>
+              Hardware warp shuffles (<code>enable subgroups;</code>) are shipped in <strong>Chrome &amp; Edge</strong>,
+              but still experimental or unavailable in stable <strong>Safari &amp; Firefox</strong>.
+            </p>
+            <p style="margin-bottom:0">
+              So Stage 3 compiles every Warp-Forth program into <strong>both</strong> WGSL backends at once:
+              1 single-cycle register instruction on Chrome (<code>subgroupShuffleXor</code>), and a 100% portable
+              4-line shared-memory fallback (<code>wg_scratch[lane] = v; workgroupBarrier(); ...</code>) that works on
+              every WebGPU browser. On Chrome, hit <strong>Run 65k GPU Bench</strong> in Stage 3 to verify both against
+              the CPU simulator and measure the real hardware microsecond difference!
+            </p>
           </div>
 
           <div class="story-hero-actions" style="margin-top: 24px;">
-            <button id="epilogueOpenWb" class="btn primary">Launch Full Stage 1 Workbench →</button>
+            <button id="epilogueOpenWb" class="btn primary">Stage 1 · Pixels Workbench →</button>
+            <button class="btn primary" data-open-s2="staged-heat">Stage 2 · 64 KB RAM VM →</button>
+            <button class="btn primary" data-open-s3="butterfly-sum">Stage 3 · Warp Labs →</button>
             <a href="#ch-00" class="btn">Back to Top ↑</a>
           </div>
         </section>
@@ -785,10 +1008,14 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
     // Quick Workbench buttons
     container.querySelector("#heroOpenWb")!.addEventListener("click", () => onOpenWorkbench("rpn-basics"));
     container.querySelector("#epilogueOpenWb")!.addEventListener("click", () => onOpenWorkbench("stack-juggling"));
-    container.querySelector("#openStage2Btn")?.addEventListener("click", () => onOpenStage?.("stage2"));
-    container.querySelector("#openStage3Btn")?.addEventListener("click", () => onOpenStage?.("stage3"));
     container.querySelectorAll<HTMLElement>("[data-open-wb]").forEach((btn) => {
       btn.addEventListener("click", () => onOpenWorkbench(btn.dataset.openWb!));
+    });
+    container.querySelectorAll<HTMLElement>("[data-open-s2]").forEach((btn) => {
+      btn.addEventListener("click", () => onOpenStage?.("stage2", btn.dataset.openS2));
+    });
+    container.querySelectorAll<HTMLElement>("[data-open-s3]").forEach((btn) => {
+      btn.addEventListener("click", () => onOpenStage?.("stage3", btn.dataset.openS3));
     });
 
     // --- Interactive 01: Hands-on Stack Builder ---
@@ -1191,6 +1418,191 @@ KERNEL: DIFFUSE            \\ Compiles body into a fast WebGPU shader
       p6Handle.frame = 0;
       p6Handle.time = 0;
     });
+
+    // --- Interactive 07: Live 64 KB RAM & Time-Travel Explorer (Stage 2) ---
+    const p7Vm = new ForthItcVm();
+    const p7BootSnapId = p7Vm.getSnapshots()[0].id;
+    const p7Meta = container.querySelector("#p7Meta")!;
+    const p7Log = container.querySelector("#p7Log")!;
+    const p7Decode = container.querySelector("#p7Decode")!;
+    const p7History: string[] = ["Booted 64 KB ArrayBuffer VM with prelude.fs."];
+
+    const renderP7 = () => {
+      const used = p7Vm.HERE - DICT_START;
+      const latest = p7Vm.inspectDictionary()[0];
+      p7Meta.textContent = `HERE=0x${p7Vm.HERE.toString(16).toUpperCase().padStart(4, "0")} · ${used} B used / 64 KB`;
+      p7Log.textContent = p7History.slice(-6).join("\n");
+      if (latest) {
+        const decodedCells = latest.paramCells
+          .map((c, idx) => {
+            const addr = `0x${(latest.paramStart + idx * 4).toString(16).toUpperCase().padStart(4, "0")}`;
+            const label =
+              latest.kind === "DOCOL" && c >= DICT_START && c < p7Vm.HERE
+                ? p7Vm.xtToName(c)
+                : String(c);
+            return `  ${addr}: ${label}`;
+          })
+          .join("\n");
+        p7Decode.textContent = `Word: ${latest.name} (${latest.kind})\nHeader: 0x${latest.headerAddr.toString(16).toUpperCase().padStart(4, "0")} → Link: 0x${latest.linkAddr.toString(16).toUpperCase().padStart(4, "0")}\nBody cells:\n${decodedCells || "  (primitive)"}`;
+      }
+    };
+
+    container.querySelectorAll<HTMLElement>("[data-p7]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cmd = btn.dataset.p7!;
+        const r = p7Vm.eval(cmd, true);
+        p7History.push(`> ${cmd}  =>  ${r.ok ? (r.output.trim() || "ok") : `ERR: ${r.error}`}`);
+        renderP7();
+      });
+    });
+    container.querySelector("#p7Rewind")!.addEventListener("click", () => {
+      p7Vm.restoreSnapshot(p7BootSnapId);
+      p7History.push("⏪ Restored all 64 KB via ram.slice() — DOUBLE & QUAD vanished from RAM!");
+      renderP7();
+    });
+    renderP7();
+
+    // --- Interactive 08: Live CREATE ... DOES> Workshop (Stage 2) ---
+    const p8Editor = container.querySelector("#p8Editor") as HTMLTextAreaElement;
+    const p8Out = container.querySelector("#p8Out")!;
+    const p8Status = container.querySelector("#p8Status") as HTMLElement;
+    p8Editor.value = `\\ Invent a brand-new keyword ADDER inside Forth!
+: ADDER  CREATE , DOES> @ + ;
+
+10 ADDER +10
+100 ADDER +100
+
+5 +10 .
+5 +100 .`;
+
+    const runP8 = () => {
+      const vm = new ForthItcVm();
+      const res = vm.eval(p8Editor.value, false);
+      if (!res.ok) {
+        p8Status.textContent = "Error";
+        p8Status.style.color = "var(--err)";
+        p8Out.textContent = `Error: ${res.error}`;
+        return;
+      }
+      p8Status.textContent = `OK · ${res.stepsExecuted} steps`;
+      p8Status.style.color = "var(--ok)";
+      const dodoesWords = vm
+        .inspectDictionary()
+        .filter((e) => e.kind === "DODOES")
+        .slice(0, 4)
+        .map(
+          (e) =>
+            `${e.name}: codeword=0x${e.codeword.toString(16).toUpperCase()} (DODOES), data=[${e.paramCells[0] ?? 0}]`,
+        );
+      p8Out.textContent = `Printed: ${res.output.trim() || "(nothing printed)"}\n\nDODOES words in 64 KB RAM:\n${dodoesWords.join("\n") || "(none defined)"}`;
+    };
+    container.querySelector("#p8Run")!.addEventListener("click", runP8);
+    runP8();
+
+    // --- Interactive 09: Live 32-Lane Butterfly Sum Scrubber (Stage 3) ---
+    const lab1 = STAGE3_LABS[0];
+    const p9Sim = simulateWarp32(lab1.code, lab1.inputs);
+    const p9Buttons = container.querySelector("#p9Buttons")!;
+    const p9Badge = container.querySelector("#p9Badge")!;
+    const p9Narrator = container.querySelector("#p9Narrator")!;
+    const p9Viz = container.querySelector("#p9Viz")!;
+
+    // Pick the 6 landmark steps: LOAD + each of the 5 SHFL-XOR add stages (+ after each SHFL-XOR)
+    const p9Landmarks: { label: string; stepIdx: number; text: string }[] = [];
+    const loadIdx = p9Sim.steps.findIndex((s) => s.word === "LOAD");
+    if (loadIdx >= 0) {
+      p9Landmarks.push({
+        label: "0 · LOAD (1..32)",
+        stepIdx: loadIdx,
+        text: "Starting state: all 32 GPU threads load their own input number (Lane 0 = 1, Lane 1 = 2, …, Lane 31 = 32).",
+      });
+    }
+    const masks = [16, 8, 4, 2, 1];
+    let maskIdx = 0;
+    p9Sim.steps.forEach((s, idx) => {
+      if (s.word === "SHFL-XOR" && maskIdx < masks.length) {
+        const m = masks[maskIdx++];
+        // Also find the `+` right after SHFL-XOR so user sees the summed result + arcs!
+        p9Landmarks.push({
+          label: `${maskIdx} · XOR ${m}`,
+          stepIdx: idx,
+          text:
+            m === 16
+              ? `Step 1 (mask 16): Lane 0 ↔ Lane 16, Lane 1 ↔ Lane 17… swap values across 16 lanes in 1 register clock cycle!`
+              : m === 1
+                ? `Step 5 (mask 1): Adjacent lanes 0↔1, 2↔3… swap their 16-lane halves — after adding, EVERY lane holds the grand total 528!`
+                : `Step ${maskIdx} (mask ${m}): Every lane exchanges partial sums with (lane XOR ${m}), doubling the reduction span in 1 cycle!`,
+        });
+      }
+    });
+    const finalPlusIdx = p9Sim.steps.map((s) => s.word).lastIndexOf("+");
+    if (finalPlusIdx >= 0) {
+      p9Landmarks.push({
+        label: "Done · All = 528",
+        stepIdx: finalPlusIdx,
+        text: "Finished in just 5 steps (log₂ 32 = 5)! Every single one of the 32 threads now has 528 on top of its stack — zero loops, zero RAM!",
+      });
+    }
+
+    let p9Active = 1; // Start directly on Step 1 (XOR 16) so the butterfly arcs pop immediately!
+    p9Buttons.innerHTML = p9Landmarks
+      .map((lm, i) => `<button class="btn preset-chip" data-p9="${i}">${esc(lm.label)}</button>`)
+      .join("");
+
+    const renderP9 = () => {
+      const lm = p9Landmarks[p9Active] ?? p9Landmarks[0];
+      if (!lm) return;
+      const step = p9Sim.steps[lm.stepIdx];
+      // If standing on SHFL-XOR, display the next `+` values if available OR show the swapped incoming values!
+      const displayVals = step.lanesTopAfter;
+      const maxAbs = Math.max(1, ...displayVals.map((v) => Math.abs(v)));
+      p9Badge.textContent = `${lm.label} · ${step.arcs.length} register transfers`;
+      p9Narrator.innerHTML = `<strong>${esc(lm.label)}:</strong> ${esc(lm.text)}`;
+      p9Buttons.querySelectorAll(".btn").forEach((el, i) => {
+        el.classList.toggle("primary", i === p9Active);
+      });
+
+      const svgW = 720;
+      const svgH = 74;
+      const laneX = (l: number) => ((l + 0.5) / 32) * svgW;
+      const arcPaths = step.arcs
+        .map((a) => {
+          const x1 = laneX(a.fromLane);
+          const x2 = laneX(a.toLane);
+          const midX = (x1 + x2) / 2;
+          const lift = Math.min(svgH - 6, 14 + Math.abs(a.toLane - a.fromLane) * 3.5);
+          const color = a.fromLane < a.toLane ? "#f04b24" : "#4cc9c0";
+          return `<path d="M ${x1.toFixed(1)} ${svgH - 4} Q ${midX.toFixed(1)} ${(svgH - lift).toFixed(1)} ${x2.toFixed(1)} ${svgH - 4}" fill="none" stroke="${color}" stroke-width="1.4" stroke-opacity="0.72" />`;
+        })
+        .join("");
+
+      const bars = displayVals
+        .map((v, l) => {
+          const hPct = Math.max(6, Math.round((Math.abs(v) / maxAbs) * 100));
+          return `<div class="lane-col ${step.arcs.length ? "arc-hit" : ""}" title="Lane ${l}: ${v}">
+            <div class="lane-val">${Math.round(v)}</div>
+            <div class="lane-bar-wrap"><div class="lane-bar" style="height:${hPct}%"></div></div>
+            <div class="lane-idx">${l}</div>
+          </div>`;
+        })
+        .join("");
+
+      p9Viz.innerHTML = `
+        <svg class="warp-arcs-svg" style="height:${svgH}px" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">
+          ${arcPaths || `<text x="${svgW / 2}" y="${svgH / 2}" text-anchor="middle" fill="#656c78" font-size="11" font-family="monospace">Click XOR 16 / XOR 8 / XOR 4 / XOR 2 / XOR 1 above to see cross-lane butterfly arcs!</text>`}
+        </svg>
+        <div class="lanes-grid" style="min-height:92px;">${bars}</div>
+      `;
+    };
+
+    p9Buttons.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-p9]");
+      if (btn?.dataset.p9) {
+        p9Active = Number(btn.dataset.p9);
+        renderP9();
+      }
+    });
+    renderP9();
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));

@@ -21,15 +21,14 @@ async function boot() {
         </nav>
       </div>
       <div id="storyToolbar" class="story-toolbar">
-        <a href="#ch-00" class="ch-link">00 Basics</a>
-        <a href="#ch-01" class="ch-link">01 Stack</a>
-        <a href="#ch-02" class="ch-link">02 Pixels</a>
+        <a href="#ch-00" class="ch-link">Part I · 00–07</a>
         <a href="#ch-03" class="ch-link">03 Juggling</a>
-        <a href="#ch-04" class="ch-link">04 Factoring</a>
-        <a href="#ch-05" class="ch-link">05 Branchless</a>
         <a href="#ch-06" class="ch-link">06 Ping-Pong</a>
-        <a href="#ch-07" class="ch-link">07 Engine</a>
-        <a href="#ch-08" class="ch-link">08 Stages 2–3</a>
+        <a href="#ch-08" class="ch-link ch-part">Part II · 08 RAM</a>
+        <a href="#ch-09" class="ch-link">09 DOES&gt;</a>
+        <a href="#ch-10" class="ch-link">10 Staging</a>
+        <a href="#ch-11" class="ch-link ch-part">Part III · 11 Warp</a>
+        <a href="#ch-12" class="ch-link">12 Labs</a>
       </div>
       <div id="s1Toolbar" class="topbar-controls" hidden></div>
       <div id="s2Toolbar" class="topbar-controls" hidden></div>
@@ -72,9 +71,11 @@ async function boot() {
       stage1.setActive(true);
     } else if (mode === "stage2") {
       await stage2.mount();
+      if (lessonId) await stage2.loadPreset(lessonId);
       stage2.setActive(true);
     } else if (mode === "stage3") {
       await stage3.mount();
+      if (lessonId) await stage3.loadLab(lessonId);
       stage3.setActive(true);
     }
   };
@@ -82,7 +83,7 @@ async function boot() {
   const story = createStoryView(
     storyHost,
     (lessonId, customCode) => void setMode("stage1", lessonId, customCode),
-    (target) => void setMode(target),
+    (target, itemId) => void setMode(target, itemId),
   );
 
   story.mount();
