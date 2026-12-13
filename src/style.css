@@ -490,6 +490,81 @@ body {
   color: var(--ink-muted);
 }
 
+.lineage-table .trace-row {
+  grid-template-columns: 120px 1fr 125px;
+}
+
+/* LINT-64 Hardware Datasheet Plate */
+.spec-sheet {
+  margin: 20px 0 24px;
+  background: var(--panel);
+  border: 1px solid var(--border-hi);
+  border-top: 3px solid var(--accent);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.spec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  background: var(--panel-alt);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+}
+
+.spec-head strong {
+  color: var(--accent);
+}
+
+.spec-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--border);
+}
+
+.spec-block {
+  background: var(--bg);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.spec-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--amber);
+  margin-bottom: 2px;
+}
+
+.spec-row {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+
+@media (max-width: 780px) {
+  .spec-grid {
+    grid-template-columns: 1fr;
+  }
+  .lineage-table .trace-row {
+    grid-template-columns: 96px 1fr 90px;
+  }
+}
+
 /* Architecture Diagram in Chapter 07 */
 .arch-diagram {
   margin: 20px 0 24px;

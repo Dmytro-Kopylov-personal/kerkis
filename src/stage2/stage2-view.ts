@@ -33,8 +33,8 @@ const STAGE2_GUIDE_HTML = `
   <div class="ref-panel-inner">
     <div class="ref-head">
       <div>
-        <strong>Stage 2 · 64 KB ITC Forth VM Guide &amp; Word Reference</strong>
-        <span class="ref-sub">Everything in this VM lives inside one flat <code>new ArrayBuffer(65536)</code> — zero JS objects, zero GC.</span>
+        <strong>Stage 2 · LINT-64 (64 KB ITC Forth Computer) Guide &amp; Word Reference</strong>
+        <span class="ref-sub">The entire LINT-64 machine lives inside one flat <code>new ArrayBuffer(65536)</code> — 4 registers, 2 stacks, zero JS objects, zero GC.</span>
       </div>
       <button id="s2CloseRefBtn" class="btn">Close (Esc)</button>
     </div>
@@ -374,9 +374,9 @@ export function createStage2View(
       <section class="lesson-bar">
         <div class="lesson-meta">
           <div class="lesson-headline">
-            <span class="lesson-num">STAGE 2</span>
-            <strong>RAM &amp; Metaprogramming — 64 KB Indirect Threaded Forth VM</strong>
-            <span class="lesson-paradigm">Real ArrayBuffer RAM · CREATE ... DOES&gt; · CPU Forth staging GPU kernels</span>
+            <span class="lesson-num">LINT-64</span>
+            <strong>Stage 2 · 64 KB Indirect Threaded Forth Computer &amp; GPU Director</strong>
+            <span class="lesson-paradigm">4 Registers · Dual Stacks · CREATE ... DOES&gt; · Multi-Pass GPU Staging</span>
           </div>
           <div id="s2Summary" class="lesson-desc"></div>
         </div>

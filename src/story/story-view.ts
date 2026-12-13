@@ -698,52 +698,95 @@ RGB PX!</pre>
         </section>
 
         <!-- PART II DIVIDER + CHAPTER 08 -->
-        <div class="part-divider">PART II · STAGE 2 — A REAL 64 KB RAM COMPUTER &amp; METAPROGRAMMING</div>
+        <div class="part-divider">PART II · STAGE 2 — MEET THE LINT-64 (A REAL 64 KB COMPUTER IN ONE ARRAYBUFFER)</div>
 
         <section id="ch-08" class="chapter">
-          <div class="chapter-num">CHAPTER 08 · FLAT LINEAR MEMORY &amp; THREADED CODE</div>
-          <h2>Inside a 64 KB Toy Computer (One Single <code>ArrayBuffer</code>)</h2>
+          <div class="chapter-num">CHAPTER 08 · ARCHITECTURE OF A TOY COMPUTER</div>
+          <h2>Meet the <code>LINT-64</code>: Our 64-Kilobyte Fantasy Computer</h2>
           <p>
-            Look back at Part I for a moment and notice a subtle cheat: <strong>TypeScript</strong> was still doing the
-            compiling for you behind the scenes. That is awesome for learning Forth expressions and GPU shaders,
-            but it hides the single coolest thing about real Forth: <strong>the entire language runtime can live inside
-            one flat byte buffer</strong> — with zero JavaScript objects, zero closures, and zero garbage collection.
+            Look back at Part I for a second and notice a polite little cheat: <strong>TypeScript</strong> was still
+            doing all the compiling for you behind the scenes. That is wonderful for learning Forth expressions and GPU
+            shaders, yet it hides the real magic of Forth — how a tiny, self-contained language fits onto raw hardware
+            with almost nothing underneath it.
           </p>
           <p>
-            In Stage 2, Kerkis boots a genuine 32-bit Forth virtual machine inside a single
-            <code>new ArrayBuffer(65536)</code> (64 kilobytes — smaller than a single React bundle!). We lay two
-            overlapping JavaScript views over the exact same bytes: a <code>Uint8Array</code> for reading ASCII word
-            names byte-by-byte, and an <code>Int32Array</code> for reading 4-byte integers and memory addresses.
+            So in Part II, we are going to build an actual (virtual) computer from scratch right inside your browser tab.
+            Since Kerkis is a loom, let's name our delightfully underpowered 1979-style machine the
+            <strong><code>LINT-64</code></strong> — named after both the stray fibers on a weaving loom and the fact
+            that its entire memory fits in your pocket like spare lint.
+          </p>
+
+          <!-- LINT-64 HARDWARE DATASHEET -->
+          <div class="spec-sheet">
+            <div class="spec-head">
+              <span>HARDWARE DATASHEET · MODEL: <strong>LINT-64</strong></span>
+              <span>ZERO OBJECTS · ZERO GC · ZERO BYTES OF REACT</span>
+            </div>
+            <div class="spec-grid">
+              <div class="spec-block">
+                <div class="spec-label">CPU REGISTERS (ONLY 4!)</div>
+                <div class="spec-row"><code>IP</code> <span>Instruction Pointer — bookmark to the next word in RAM</span></div>
+                <div class="spec-row"><code>W</code> <span>Working Register — the word currently being executed</span></div>
+                <div class="spec-row"><code>SP</code> <span>Data Stack Pointer — grows downward from <code>0xE000</code></span></div>
+                <div class="spec-row"><code>RP</code> <span>Return Stack Pointer — grows downward from <code>0xF000</code></span></div>
+              </div>
+              <div class="spec-block">
+                <div class="spec-label">MEMORY &amp; BUS</div>
+                <div class="spec-row"><code>RAM</code> <span>One flat <code>new ArrayBuffer(65536)</code> (64 KB total!)</span></div>
+                <div class="spec-row"><code>Views</code> <span><code>Uint8Array</code> (bytes/names) + <code>Int32Array</code> (32-bit cells)</span></div>
+                <div class="spec-row"><code>ALU</code> <span>32-bit signed integers (<code>+ - * / MOD AND OR XOR</code>)</span></div>
+                <div class="spec-row"><code>OS</code> <span>None! Forth <em>is</em> the OS, compiler, and shell.</span></div>
+              </div>
+            </div>
+          </div>
+
+          <h3>Why Does the <code>LINT-64</code> Have <em>Two</em> Stacks Instead of One?</h3>
+          <p>
+            In JavaScript, C, or Python, there is only one call stack: every time you call a function, the runtime
+            packs your function's arguments, local variables, <em>and</em> the "where to return to when finished" address
+            all into one tangled stack frame.
+          </p>
+          <p>
+            The <code>LINT-64</code> (and every classic Forth machine) splits that job cleanly down the middle into two
+            separate stacks living at opposite ends of its 64 KB RAM:
+          </p>
+          <ul class="story-list">
+            <li><strong>The Data Stack (<code>SP</code>):</strong> holds <em>only</em> your values (<code>21</code>, <code>42</code>, addresses). Calling a helper word never buries your numbers under return metadata!</li>
+            <li><strong>The Return Stack (<code>RP</code>):</strong> holds <em>only</em> navigation breadcrumbs ("when <code>DOUBLE</code> finishes, resume at byte <code>0x04B8</code>") and loop counters.</li>
+          </ul>
+          <p>
+            That tiny architectural split is the reason Forth words need <strong>zero parameter lists and zero function-call
+            boilerplate</strong>: arguments are already sitting cleanly on the Data Stack waiting for the next word!
           </p>
 
           <div class="mem-strip-diagram">
             <div class="mem-seg mem-sys"><span>0x0000</span><strong>SysVars</strong></div>
             <div class="mem-seg mem-dict"><span>0x0100 ↑</span><strong>Dictionary (Words &amp; Code)</strong></div>
             <div class="mem-seg mem-free"><span>···</span><strong>Free RAM</strong></div>
-            <div class="mem-seg mem-sp"><span>↓ 0xE000</span><strong>Data Stack</strong></div>
-            <div class="mem-seg mem-rp"><span>↓ 0xF000</span><strong>Return Stack</strong></div>
+            <div class="mem-seg mem-sp"><span>↓ 0xE000</span><strong>Data Stack (SP)</strong></div>
+            <div class="mem-seg mem-rp"><span>↓ 0xF000</span><strong>Return Stack (RP)</strong></div>
           </div>
 
-          <h3>How Does Code Live Inside a Byte Array? (Indirect Threaded Code)</h3>
+          <h3>How Forth Fits Into the <code>LINT-64</code> (Indirect Threaded Code)</h3>
           <p>
-            In JavaScript, calling a function jumps into V8's compiled machine code. In a classic Forth VM, there is
-            no AST and no bytecode compiler — just a linked list of words sitting end-to-end in RAM! When you type
-            <code>: DOUBLE DUP + ;</code>, the VM writes a tiny record starting at byte address <code>HERE</code>:
+            Here is the part that blows most web developers' minds. The <code>LINT-64</code> has no AST, no parser tree,
+            and no bytecode optimizer. When you type <code>: DOUBLE DUP + ;</code>, Forth writes a tiny linked-list
+            record directly into RAM starting at byte address <code>HERE</code>:
           </p>
           <div class="trace-table">
             <div class="trace-row trace-head">
               <span>Field</span>
-              <span>What's stored in the 64 KB ArrayBuffer</span>
+              <span>What the LINT-64 writes into its 64 KB ArrayBuffer</span>
               <span>Size</span>
             </div>
             <div class="trace-row">
               <code>Link Ptr</code>
-              <span>Byte address of the previously defined word (forms a linked list)</span>
+              <span>Byte address of the previous word's header (a linked list in raw RAM)</span>
               <code>4 bytes</code>
             </div>
             <div class="trace-row">
               <code>Flags+Len</code>
-              <span>Is this word <code>IMMEDIATE</code>? Plus character count (<code>6</code> for <code>DOUBLE</code>)</span>
+              <span><code>IMMEDIATE</code> flag bit + character count (<code>6</code> for <code>DOUBLE</code>)</span>
               <code>1 byte</code>
             </div>
             <div class="trace-row">
@@ -753,32 +796,50 @@ RGB PX!</pre>
             </div>
             <div class="trace-row">
               <code>Codeword</code>
-              <span><code>&lt; 0</code> = built-in JS primitive · <code>0</code> = colon word (<code>DOCOL</code>) · <code>&gt; 0</code> = custom <code>DOES&gt;</code></span>
+              <span><code>&lt; 0</code> = built-in primitive · <code>0</code> = colon word (<code>DOCOL</code>) · <code>&gt; 0</code> = custom <code>DOES&gt;</code></span>
               <code>4 bytes</code>
             </div>
             <div class="trace-row">
               <code>Body Cells</code>
-              <span>Just a flat list of addresses: <code>[ addr(DUP), addr(+), addr(EXIT) ]</code>!</span>
+              <span>Literally a flat array of 4-byte word addresses: <code>[ addr(DUP), addr(+), addr(EXIT) ]</code></span>
               <code>12 bytes</code>
             </div>
           </div>
           <p>
-            Executing <code>DOUBLE</code> is literally a <strong>10-line <code>while</code> loop</strong> (the famous
-            Forth <em>inner interpreter</em>): read the next 4-byte address at register <code>IP</code> (Instruction
-            Pointer), advance <code>IP += 4</code>, and run that word until you hit <code>EXIT</code>. And because the
-            entire computer lives in one <code>ArrayBuffer</code>, saving a complete time-travel snapshot of the whole
-            machine is literally one line: <code>new Uint8Array(vm.ram).slice()</code>!
+            And how does the <code>LINT-64</code> actually <em>run</em> <code>DOUBLE</code>? With a <strong>10-line
+            <code>while</code> loop</strong> (Forth's famous <em>inner interpreter</em>, called <code>NEXT</code>) that
+            reads the next 4-byte address at <code>IP</code>, advances <code>IP += 4</code>, and either executes a
+            primitive or pushes <code>IP</code> onto the Return Stack to step into a nested word:
+          </p>
+          <pre class="story-code">// The entire CPU execution loop of the LINT-64 (10 lines of real TypeScript!)
+while (this.IP !== 0) {
+  this.W = this.i32[this.IP >> 2];  // Fetch next word address from RAM
+  this.IP += 4;                     // Advance Instruction Pointer by 1 cell
+  const cw = this.i32[this.W >> 2]; // Inspect its codeword
+  if (cw &lt; 0) {
+    this.primitives[-cw]();         // Built-in primitive (DUP, +, @, EXIT...)
+  } else if (cw === 0) {
+    this.rpush(this.IP);            // DOCOL: save bookmark on Return Stack
+    this.IP = this.W + 4;           // Jump into nested word's body!
+  }
+}</pre>
+          <p>
+            Because the entire computer — every word, every number, both stacks, even <code>HERE</code> and
+            <code>LATEST</code> — lives inside that single 64 KB <code>ArrayBuffer</code>, saving a complete
+            time-travel snapshot of the <code>LINT-64</code> is literally one line:
+            <code>new Uint8Array(vm.ram).slice()</code>.
           </p>
 
           <div class="plate" id="plate07">
             <div class="plate-head">
-              <span>INTERACTIVE 07 · LIVE 64 KB RAM &amp; TIME-TRAVEL EXPLORER</span>
+              <span>INTERACTIVE 07 · BOOT THE LINT-64 (LIVE 64 KB RAM &amp; TIME-TRAVEL)</span>
               <span id="p7Meta" class="probe-readout"></span>
             </div>
             <p class="plate-prompt">
-              <strong>Try clicking these steps in order:</strong> compile <code>DOUBLE</code> into physical RAM, run it,
-              compile <code>QUAD</code> out of two calls to <code>DOUBLE</code>, then hit <strong>Rewind to Boot</strong>
-              and watch <code>HERE</code> snap backward as all 64 KB of memory time-travels!
+              <strong>Try clicking steps 1 → 4 in order:</strong> watch <code>LINT-64</code> compile <code>DOUBLE</code>
+              and <code>QUAD</code> straight into physical RAM (look at <code>HERE</code> grow and inspect the exact
+              <code>[ DOUBLE, DOUBLE, EXIT ]</code> addresses!). Then hit <strong>⏪ Rewind to Boot</strong> to restore
+              all 64 KB byte-for-byte!
             </p>
             <div class="p1-buttons">
               <button class="btn" data-p7=": DOUBLE DUP + ;">1. : DOUBLE DUP + ;</button>
@@ -789,7 +850,7 @@ RGB PX!</pre>
             </div>
             <div class="p1-grid" style="grid-template-columns: 1fr 1.2fr;">
               <div class="p1-box">
-                <div class="p1-label">VM Output &amp; Registers</div>
+                <div class="p1-label">LINT-64 Console &amp; Live Registers</div>
                 <div id="p7Log" class="p1-code" style="white-space:pre-wrap;font-size:12px;"></div>
               </div>
               <div class="p1-box">
@@ -799,11 +860,57 @@ RGB PX!</pre>
             </div>
             <div class="plate-foot">
               <span class="plate-paradigm">Paradigm: Data-oriented linear memory &amp; threaded code — zero heap allocations, byte-exact snapshots.</span>
-              <button class="btn" data-open-s2="ram-introspection">Open in Stage 2 RAM VM →</button>
+              <button class="btn" data-open-s2="ram-introspection">Open LINT-64 in Stage 2 →</button>
             </div>
           </div>
+
+          <h3>Wait — Do Real Computers Actually Work Like the <code>LINT-64</code>?</h3>
+          <p>
+            It is easy to assume a tiny dual-stack machine like the <code>LINT-64</code> is just an academic toy.
+            In reality, you are surrounded by its real-world relatives — in space, in printers, and right inside your
+            browser's engine:
+          </p>
+
+          <div class="trace-table lineage-table">
+            <div class="trace-row trace-head">
+              <span>Real Machine / VM</span>
+              <span>How It Relates to the LINT-64</span>
+              <span>Where It Lives</span>
+            </div>
+            <div class="trace-row">
+              <strong>WebAssembly</strong>
+              <span>Literally <code>LINT-64</code>'s modern grandson: a value stack, a separate call stack, postfix opcodes (<code>i32.const</code>, <code>i32.add</code>), and one flat linear <code>ArrayBuffer</code>!</span>
+              <code>Every browser</code>
+            </div>
+            <div class="trace-row">
+              <strong>RTX 2000 CPU</strong>
+              <span>A real physical silicon microchip where Forth <em>was</em> the native CPU instruction set — dual hardware stacks, 1-cycle subroutine returns, radiation-hardened.</span>
+              <code>NASA spacecraft</code>
+            </div>
+            <div class="trace-row">
+              <strong>JVM &amp; CPython</strong>
+              <span>Java and Python both compile source code into compact stack-machine bytecodes because opcodes don't waste bits naming CPU registers.</span>
+              <code>Cloud &amp; AI backends</code>
+            </div>
+            <div class="trace-row">
+              <strong>PostScript &amp; Uxn</strong>
+              <span>Every PDF page is drawn by a Forth-descended stack language; the indie fantasy computer <strong>Uxn</strong> uses the exact same 64 KB RAM + dual-stack design!</span>
+              <code>Print &amp; indie VMs</code>
+            </div>
+          </div>
+
+          <div class="callout">
+            <div class="callout-title">Why Understanding Stack Machines Makes You a Sharper Everyday Developer</div>
+            <ul class="story-list" style="margin-bottom:0">
+              <li><strong>WebAssembly stops feeling alien:</strong> Once you understand <code>LINT-64</code>, reading raw <code>.wat</code> assembly (<code>local.get 0 / i32.const 1 / i32.add</code>) feels completely natural.</li>
+              <li><strong>Memory &amp; crash debugging clicks visually:</strong> Terms like <em>stack overflow</em>, <em>call stack</em>, <em>4-byte alignment</em>, and <em>pointer arithmetic</em> stop being vague trivia when you've literally watched <code>SP</code> and <code>RP</code> move inside 64 KB of bytes.</li>
+              <li><strong>Tiny DSLs become a superpower:</strong> Need a safe formula evaluator, pricing rule engine, or query filter in a web app? A stack VM executes expressions cleanly in 40 lines of TypeScript with zero <code>eval()</code> security nightmares.</li>
+              <li><strong>Zero-framework perspective:</strong> Seeing an entire programmable computer boot in 64 KB permanently resets your intuition for how simple software <em>can</em> be.</li>
+            </ul>
+          </div>
+
           <p class="chapter-bridge">
-            Storing functions as flat lists of addresses inside a byte array is already delightfully strange. Wait until you see what happens when a word rewrites its own codeword — and starts inventing brand-new language keywords.
+            Storing functions as flat lists of addresses inside the <code>LINT-64</code> is already delightfully strange. Wait until you see what happens when a word rewrites its own codeword — and starts inventing brand-new language keywords from inside Forth itself.
           </p>
         </section>
 
@@ -1155,7 +1262,7 @@ workgroupBarrier();</pre>
           </p>
           <ul class="story-list">
             <li>The <strong>vertical warp threads</strong> are the 262,144 pixels of Stage 1 and the 32 synchronized silicon lanes of Stage 3 — marching downward in parallel, never drifting out of step.</li>
-            <li>The <strong>horizontal shuttle</strong> is Forth itself: a tiny stack sliding cleanly left to right across space-delimited words, and a 64 KB <code>ArrayBuffer</code> director threading multi-pass shaders together in Stage 2.</li>
+            <li>The <strong>horizontal shuttle</strong> is Forth itself: a tiny stack sliding cleanly left to right across space-delimited words, and our 64 KB <code>LINT-64</code> computer directing multi-pass shaders in Stage 2.</li>
           </ul>
           <p>
             You will probably never ship a production SaaS app in Forth — and you don't need to. The real reward of
@@ -1611,12 +1718,13 @@ workgroupBarrier();</pre>
     const p7Meta = container.querySelector("#p7Meta")!;
     const p7Log = container.querySelector("#p7Log")!;
     const p7Decode = container.querySelector("#p7Decode")!;
-    const p7History: string[] = ["Booted 64 KB ArrayBuffer VM with prelude.fs."];
+    const p7History: string[] = ["LINT-64 booted · 64 KB ArrayBuffer ready (prelude.fs loaded)."];
 
     const renderP7 = () => {
       const used = p7Vm.HERE - DICT_START;
       const latest = p7Vm.inspectDictionary()[0];
-      p7Meta.textContent = `HERE=0x${p7Vm.HERE.toString(16).toUpperCase().padStart(4, "0")} · ${used} B used / 64 KB`;
+      const h = (n: number) => `0x${(n >>> 0).toString(16).toUpperCase().padStart(4, "0")}`;
+      p7Meta.textContent = `LINT-64 · HERE=${h(p7Vm.HERE)} · SP=${h(p7Vm.SP)} · RP=${h(p7Vm.RP)} · ${used} B / 64 KB`;
       p7Log.textContent = p7History.slice(-6).join("\n");
       if (latest) {
         const decodedCells = latest.paramCells
