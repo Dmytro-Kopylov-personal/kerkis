@@ -30,6 +30,14 @@ async function boot() {
         <a href="#ch-11" class="ch-link ch-part">Part III · 11 Warp</a>
         <a href="#ch-12" class="ch-link">12 Scan &amp; Sort</a>
         <a href="#ch-13" class="ch-link">13 Silicon</a>
+        <a
+          href="https://github.com/Dmytro-Kopylov-personal/kerkis"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ch-link ch-gh"
+          aria-label="Kerkis source code on GitHub"
+          >GitHub ↗</a
+        >
       </div>
       <div id="s1Toolbar" class="topbar-controls" hidden></div>
       <div id="s2Toolbar" class="topbar-controls" hidden></div>
@@ -55,7 +63,21 @@ async function boot() {
   const stage2 = createStage2View(s2Host, s2Toolbar);
   const stage3 = createStage3View(s3Host, s3Toolbar);
 
-  const setMode = async (mode: AppMode, lessonId?: string, customCode?: string) => {
+  let currentMode: AppMode = "story";
+
+  const syncHash = (mode: AppMode) => {
+    const cur = window.location.hash;
+    if (mode === "story") {
+      if (cur === "#stage1" || cur === "#stage2" || cur === "#stage3") {
+        history.replaceState(null, "", "#story");
+      }
+    } else if (cur !== `#${mode}`) {
+      history.replaceState(null, "", `#${mode}`);
+    }
+  };
+
+  const setMode = async (mode: AppMode, lessonId?: string, customCode?: string, updateHash = true) => {
+    currentMode = mode;
     root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === mode);
     });
@@ -79,6 +101,8 @@ async function boot() {
       if (lessonId) await stage3.loadLab(lessonId);
       stage3.setActive(true);
     }
+
+    if (updateHash) syncHash(mode);
   };
 
   const story = createStoryView(
@@ -88,7 +112,27 @@ async function boot() {
   );
 
   story.mount();
-  story.setActive(true);
+
+  const applyHashRoute = async () => {
+    const h = window.location.hash.replace(/^#/, "");
+    if (h === "stage1" || h === "stage2" || h === "stage3") {
+      await setMode(h, undefined, undefined, false);
+    } else {
+      if (currentMode !== "story") {
+        await setMode("story", undefined, undefined, false);
+      } else {
+        story.setActive(true);
+      }
+      if (h && h !== "story") {
+        const targetEl = document.getElementById(h);
+        targetEl?.scrollIntoView({ behavior: "smooth" });
+      }
+    }
+  };
+
+  await applyHashRoute();
+
+  window.addEventListener("hashchange", () => void applyHashRoute());
 
   root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) => {
     btn.addEventListener("click", () => void setMode(btn.dataset.mode as AppMode));

@@ -1,4 +1,5 @@
 import { CpuFallbackEngine, evaluatePixelProbe } from "../core/cpu-probe.ts";
+import { escapeHtml } from "../core/html.ts";
 import { compileForthKernel } from "../core/kernel-compiler.ts";
 import type { CompileResult, ConcreteValue, ProbeResult, StackItem } from "../core/types.ts";
 import { WebGpuComputeEngine } from "../gpu/engine.ts";
@@ -11,10 +12,6 @@ function clamp01(x: number): number {
 function fmtNum(n: number): string {
   if (!Number.isFinite(n)) return "NaN";
   return Math.abs(n) >= 100 ? n.toFixed(1) : n.toFixed(3);
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function renderConcreteValue(val?: ConcreteValue): string {
@@ -276,7 +273,7 @@ export function createWorkbenchView(
 
     const callCrumb =
       step.callStack.length > 0
-        ? `<span style="color:var(--ink-muted)">${step.callStack.join(" → ")} · </span>`
+        ? `<span style="color:var(--ink-muted)">${step.callStack.map(escapeHtml).join(" → ")} · </span>`
         : "";
     const zeroCostBanner =
       step.emittedLines.length === 0 && step.opKind === "stack"

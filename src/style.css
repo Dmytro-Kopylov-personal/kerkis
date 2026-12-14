@@ -22,6 +22,15 @@
   box-sizing: border-box;
 }
 
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -133,6 +142,18 @@ body {
 .ch-link.ch-part {
   color: var(--cyan);
   font-weight: 600;
+}
+
+.ch-link.ch-gh {
+  padding: 2px 7px;
+  border: 1px solid var(--border-hi);
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+.ch-link.ch-gh:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .part-toc {
@@ -1066,6 +1087,34 @@ body {
 }
 
 @media (max-width: 780px) {
+  .topbar {
+    height: auto;
+    min-height: 46px;
+    padding: 6px 10px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    overflow: visible;
+  }
+  .brand {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .mode-switch {
+    margin-left: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .mode-btn {
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+  .topbar-controls {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
   .story-toolbar {
     display: none;
   }
@@ -1083,6 +1132,12 @@ body {
   }
   .cheat-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .brand-greek {
+    display: none;
   }
 }
 

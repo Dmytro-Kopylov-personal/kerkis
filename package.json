@@ -2,7 +2,30 @@
   "name": "kerkis",
   "version": "0.1.0",
   "private": true,
-  "description": "Kerkis — Interactive Browser Forth & WebGPU Compute Study Instrument",
+  "license": "MIT",
+  "author": "Dmytro Kopylov",
+  "description": "Kerkis — Interactive Browser Forth, LINT-64 & WebGPU Compute Study Instrument",
+  "homepage": "https://dmytro-kopylov-personal.github.io/kerkis/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Dmytro-Kopylov-personal/kerkis.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Dmytro-Kopylov-personal/kerkis/issues"
+  },
+  "keywords": [
+    "forth",
+    "webgpu",
+    "wgsl",
+    "stack-machine",
+    "compiler",
+    "virtual-machine",
+    "subgroups",
+    "interactive-tutorial"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,8 +38,8 @@
   "devDependencies": {
     "@webgpu/types": "^0.1.50",
     "typescript": "^5.7.3",
-    "vite": "^6.1.0",
-    "vitest": "^3.0.5"
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
   },
   "volta": {
     "node": "22.23.5"

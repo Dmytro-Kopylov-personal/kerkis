@@ -1,4 +1,5 @@
 import { CpuFallbackEngine, parseForProbe } from "../core/cpu-probe.ts";
+import { escapeHtml as esc } from "../core/html.ts";
 import {
   DICT_START,
   ForthItcVm,
@@ -10,10 +11,6 @@ import {
 import { compileForthKernel } from "../core/kernel-compiler.ts";
 import { WebGpuComputeEngine } from "../gpu/engine.ts";
 import { STAGE2_PRESETS } from "./stage2-lessons.ts";
-
-function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 function hex4(n: number): string {
   return "0x" + (n >>> 0).toString(16).toUpperCase().padStart(4, "0");

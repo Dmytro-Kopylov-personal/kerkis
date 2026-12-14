@@ -1,4 +1,5 @@
 import { CpuFallbackEngine, evaluatePixelProbe } from "../core/cpu-probe.ts";
+import { escapeHtml as esc } from "../core/html.ts";
 import { DICT_START, ForthItcVm } from "../core/itc-vm.ts";
 import { compileForthKernel } from "../core/kernel-compiler.ts";
 import type { ConcreteValue } from "../core/types.ts";
@@ -12,10 +13,6 @@ function clamp01(x: number): number {
 
 function fmt(n: number): string {
   return Number.isFinite(n) ? n.toFixed(2) : "0.00";
-}
-
-function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 interface LivePlateHandle {
@@ -1282,6 +1279,13 @@ workgroupBarrier();</pre>
             <button class="btn primary" data-open-s2="staged-heat">Stage 2 · 64 KB RAM VM →</button>
             <button class="btn primary" data-open-s3="bitonic-pass">Stage 3 · Warp Labs →</button>
             <a href="#ch-00" class="btn">Read From Ch. 00 ↑</a>
+            <a
+              href="https://github.com/Dmytro-Kopylov-personal/kerkis"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn"
+              >Source on GitHub ↗</a
+            >
           </div>
         </section>
       </article>

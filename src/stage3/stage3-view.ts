@@ -1,11 +1,8 @@
+import { escapeHtml as esc } from "../core/html.ts";
 import { compileWarpForth, type WarpCompileResult } from "../core/warp-compiler.ts";
 import { simulateWarp32, type WarpSimResult } from "../core/warp-sim.ts";
 import { WebGpuWarpEngine } from "../gpu/warp-engine.ts";
 import { STAGE3_LABS } from "../lessons/stage3.ts";
-
-function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 function fmtVal(n: number): string {
   if (!Number.isFinite(n)) return "NaN";
