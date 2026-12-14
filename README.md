@@ -20,3 +20,9 @@ npm run dev
 npm test      # 32 Vitest unit tests across Stages 1–3
 npm run build # Strict tsc --noEmit + Vite static bundle
 ```
+
+## GitHub Pages Deployment
+
+The repo ships with `.github/workflows/deploy.yml` (runs `npm test` + `npm run build` and deploys `dist/` via `actions/deploy-pages@v4`) and relative `base: './'` so it works at both `https://dmytro-kopylov-personal.github.io/kerkis/` and any future custom subdomain.
+
+To enable on GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions** *(note: GitHub Pages requires a public repo on GitHub Free, or works on private repos with GitHub Pro)*.
