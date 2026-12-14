@@ -1,10 +1,12 @@
 # Kerkis (`κερκίς`)
 
+**Live Demo:** https://dmytro-kopylov-personal.github.io/kerkis/
+
 An interactive browser instrument and 3-stage study monograph for learning **Forth** and the computational paradigms that emerge from a restrictive dual-stack + SIMT GPU virtual machine.
 
-- **Story Monograph (Default Landing):** 9 developer-friendly chapters (Ch. 00–08) starting from zero Forth/GPU assumptions with 6 embedded interactive plates, a live per-step symbolic-execution narrator, and architecture diagrams.
+- **Story Monograph (Default Landing):** 3-part developer-friendly narrative (Ch. 00–13 + Epilogue) starting from zero Forth/GPU assumptions with 10 embedded interactive plates, a live per-step symbolic-execution narrator, `LINT-64` hardware architecture datasheet, and diagrams.
 - **Stage 1 — Stack & Pixels:** Typed symbolic Forth → SSA WGSL compute compiler, 512×512 120 fps WebGPU ping-pong compute + blit canvas (with Canvas2D fallback), clickable Pixel Probe crosshair, live visual stack cards, source-mapped WGSL inspector, `? Words` cheat-sheet drawer, and 7 progressive lessons.
-- **Stage 2 — RAM & Metaprogramming:** Authentic 32-bit 64 KB `ArrayBuffer` Indirect Threaded Code (ITC) Forth VM (`NEXT`/`DOCOL`/`DODOES`, `CREATE ... DOES>`, bootstrapped `prelude.fs`), live register ribbon, 64 KB RAM bar, clickable Dictionary byte decoder, `ram.slice()` time-travel snapshots, and `KERNEL: ... ;KERNEL` multi-pass WebGPU staging.
+- **Stage 2 — RAM & Metaprogramming (`LINT-64`):** Authentic 32-bit 64 KB `ArrayBuffer` Indirect Threaded Code (ITC) Forth VM (`NEXT`/`DOCOL`/`DODOES`, `CREATE ... DOES>`, bootstrapped `prelude.fs`), live register ribbon, 64 KB RAM bar, clickable Dictionary byte decoder, `ram.slice()` time-travel snapshots, and `KERNEL: ... ;KERNEL` multi-pass WebGPU staging.
 - **Stage 3 — Warp-as-a-Stack:** Dual-backend Warp-Forth compiler emitting both native `enable subgroups;` WGSL and portable `var<workgroup>` + `workgroupBarrier()` fallback WGSL, 32-lane horizontal warp visualizer with SVG butterfly communication arcs, live 65k-lane GPU benchmark with CPU parity checks, and 4 parallel-algorithm labs (Butterfly Sum Reduction, Hillis-Steele Prefix Scan, Complete 15-Stage 32-Lane Bitonic Sort, and 1D Haar Wavelet).
 
 ## Quickstart
