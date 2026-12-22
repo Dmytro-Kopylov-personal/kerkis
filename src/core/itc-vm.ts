@@ -374,7 +374,10 @@ export class ForthItcVm {
   }
 
   // --- Inner Interpreter (NEXT / DOCOL / DODOES) ---
-  execute(xt: number) {
+  execute(xt: number, resetStepBudget = false) {
+    if (resetStepBudget) {
+      this.stepsThisEval = 0;
+    }
     this.W = xt;
     const cw = this.readCell(this.W);
 

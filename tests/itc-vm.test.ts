@@ -170,9 +170,37 @@ describe("ForthItcVm (Stage 2 64 KB ITC VM)", () => {
         expect(compiled).toBeGreaterThan(0);
         const frameXt = vm.findXT("FRAME");
         expect(frameXt).toBeGreaterThan(0);
-        vm.execute(frameXt);
+        vm.execute(frameXt, true);
         expect(dispatches).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("resets step budget per top-level frame execute() without disabling infinite-loop guard", () => {
+    let ticks = 0;
+    const vm = new ForthItcVm({
+      createPingPong: () => 1,
+      compileKernel: () => 1,
+      dispatch: () => {
+        ticks++;
+      },
+      swapBuffers: () => {},
+      present: () => {},
+    });
+
+    const res = vm.eval(`
+      : TICK  4 0 DO  1 1 DISPATCH  LOOP ;
+      : HANG  BEGIN AGAIN ;
+    `);
+    expect(res.ok, res.error).toBe(true);
+
+    const tickXt = vm.findXT("TICK");
+    for (let i = 0; i < 8000; i++) {
+      vm.execute(tickXt, true);
+    }
+    expect(ticks).toBe(32000);
+
+    const hangXt = vm.findXT("HANG");
+    expect(() => vm.execute(hangXt, true)).toThrow(/step limit/i);
   });
 });

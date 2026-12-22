@@ -563,7 +563,7 @@ export function createStage2View(
         const xtFrame = vm.findXT("FRAME");
         if (xtFrame !== 0) {
           try {
-            vm.execute(xtFrame);
+            vm.execute(xtFrame, true);
             frameCount++;
           } catch (err) {
             hasFrameWord = false;
