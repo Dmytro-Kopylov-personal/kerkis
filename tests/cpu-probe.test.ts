@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluatePixelProbe } from "../src/core/cpu-probe.ts";
+import { CpuFallbackEngine, evaluatePixelProbe, parseForProbe } from "../src/core/cpu-probe.ts";
 import { compileForthKernel } from "../src/core/kernel-compiler.ts";
 import { STAGE1_LESSONS } from "../src/lessons/stage1.ts";
 
@@ -97,5 +97,59 @@ describe("evaluatePixelProbe", () => {
     );
     expect(dead.ok).toBe(true);
     expect(dead.outputPixel![0]).toBeCloseTo(0.0, 4);
+  });
+
+  it("wraps border PX@ in CpuFallbackEngine with finite values (no NaN)", () => {
+    let written: Uint8ClampedArray | null = null;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        createImageData: (w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4),
+        }),
+        putImageData: (img: { data: Uint8ClampedArray }) => {
+          written = img.data;
+        },
+      }),
+    } as unknown as HTMLCanvasElement;
+
+    const engine = new CpuFallbackEngine(mockCanvas, 4, 4);
+    engine.setSource(`IX 1 - IY 1 - PX@ 0.5 * PX!`);
+    engine.dispatchOnly({
+      time: 0,
+      dt: 1 / 60,
+      frame: 1,
+      mouseX: 0,
+      mouseY: 0,
+      mouseDown: false,
+    });
+    engine.swapBuffers();
+    engine.present();
+
+    // Direct negative-coord sample wraps cleanly without NaN
+    const corner = engine.samplePrev(-1, -1);
+    for (const ch of corner) {
+      expect(Number.isFinite(ch)).toBe(true);
+    }
+    expect(written).not.toBeNull();
+    for (const byte of written!) {
+      expect(Number.isFinite(byte)).toBe(true);
+    }
+  });
+
+  it("returns a clean error for recursive words, nested :, and bool < comparisons", () => {
+    const rec = evaluatePixelProbe(`: BOOM BOOM ; BOOM 0 0 0 RGB PX!`, defaultInputs, false);
+    expect(rec.ok).toBe(false);
+    expect(rec.error).toMatch(/Recursive/i);
+
+    expect(() => parseForProbe(`: OUTER : INNER ; ;`)).toThrow(/Nested/i);
+    const nestedProbe = evaluatePixelProbe(`: OUTER : INNER ; ;`, defaultInputs, false);
+    expect(nestedProbe.ok).toBe(false);
+    expect(nestedProbe.error).toMatch(/Nested/i);
+
+    const boolLt = evaluatePixelProbe(`TRUE FALSE < 0 0 0 RGB PX!`, defaultInputs, false);
+    expect(boolLt.ok).toBe(false);
+    expect(boolLt.error).toMatch(/bool/i);
   });
 });

@@ -76,5 +76,45 @@ describe("Stage 3 Warp-Forth Compiler & 32-Lane Simulator", () => {
     const comp2 = compileWarpForth(`LOAD LANE-ID 16 < IF 1.0 + THEN STORE`);
     expect(comp2.ok).toBe(false);
     expect(comp2.error?.message).toMatch(/Divergent `IF`/i);
+    expect(comp2.error?.hint?.endsWith("!")).toBe(false);
+  });
+
+  it("masks SHFL-XOR by & 31u and guards SHFL-DOWN against u32 wrap", () => {
+    const comp = compileWarpForth(`LOAD 33 SHFL-XOR 2 SHFL-DOWN STORE`);
+    expect(comp.ok, comp.error?.message).toBe(true);
+    expect(comp.wgslSubgroups).toContain("subgroupShuffleXor(");
+    expect(comp.wgslSubgroups).toContain("& 31u)");
+    expect(comp.wgslWorkgroup).toContain("& 31u)");
+    expect(comp.wgslWorkgroup).toContain("select(31u, lane +");
+  });
+
+  it("clamps negative SHFL-UP and SHFL-DOWN deltas in simulateWarp32 without NaN", () => {
+    const inputs = Array.from({ length: 32 }, (_, i) => i + 1);
+    const simUp = simulateWarp32(`LOAD -5 SHFL-UP STORE`, inputs);
+    expect(simUp.ok, simUp.error).toBe(true);
+    for (const v of simUp.outputs) {
+      expect(Number.isFinite(v)).toBe(true);
+    }
+    expect(simUp.outputs).toEqual(inputs);
+
+    const simDown = simulateWarp32(`LOAD -5 SHFL-DOWN STORE`, inputs);
+    expect(simDown.ok, simDown.error).toBe(true);
+    for (const v of simDown.outputs) {
+      expect(Number.isFinite(v)).toBe(true);
+    }
+    expect(simDown.outputs).toEqual(inputs);
+  });
+
+  it("compiles kernels omitting LOAD and rejects non-finite float literals", () => {
+    const noLoad = compileWarpForth(`LANE-ID STORE`);
+    expect(noLoad.ok, noLoad.error?.message).toBe(true);
+    expect(noLoad.wgslSubgroups).toContain("@binding(0)");
+    expect(noLoad.wgslSubgroups).toContain("@binding(1)");
+    expect(noLoad.wgslWorkgroup).toContain("@binding(0)");
+    expect(noLoad.wgslWorkgroup).toContain("@binding(1)");
+
+    const inf = compileWarpForth(`1e500 STORE`);
+    expect(inf.ok).toBe(false);
+    expect(inf.error?.message).toMatch(/non-finite|range/i);
   });
 });

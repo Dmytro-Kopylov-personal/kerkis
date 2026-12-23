@@ -23,8 +23,9 @@ An interactive browser instrument and 3-stage study monograph for learning **For
 
 | Environment | Story & Interactive Plates | Stage 1 & 2 GPU Canvas | Stage 3 65k GPU Bench |
 | --- | --- | --- | --- |
-| **Chrome / Edge 113+** | Full | Native WebGPU (`rgba16float` + timestamps) | Native `subgroups` + `workgroup` |
-| **Safari / Firefox / Mobile** | Full | Automatic Canvas2D fallback | 32-lane CPU lockstep simulator |
+| **Chrome / Edge 113+** | Full | Native WebGPU (`rgba16float` + timestamps) | Native `subgroups` (`134+`) + `workgroup` fallback |
+| **Recent Safari** | Full | WebGPU (or Canvas2D fallback) | Native `subgroups` + `workgroup` fallback |
+| **Firefox / Older Browsers** | Full | Automatic Canvas2D fallback | 32-lane CPU lockstep simulator |
 
 ## Architecture
 
@@ -41,7 +42,7 @@ src/
 ├── gpu/
 │   ├── engine.ts            # WebGPU 512×512 ping-pong compute + blit + multi-pass engine
 │   └── warp-engine.ts       # WebGPU 65,536-lane subgroup & workgroup benchmark runner
-├── story/                   # 3-Part Interactive Monograph (Ch. 00–13 + 10 live plates)
+├── story/                   # 3-Part Interactive Monograph (Ch. 00–13 + 10 interactive plates)
 ├── workbench/               # Stage 1 4-pane interactive workbench
 ├── stage2/                  # Stage 2 LINT-64 RAM/Dictionary explorer & REPL
 └── stage3/                  # Stage 3 32-lane warp visualizer & SVG arc workbench
@@ -59,7 +60,7 @@ npm run dev
 ## Verification
 
 ```bash
-npm test      # 32 Vitest unit tests across Stages 1–3
+npm test      # 50 Vitest unit tests across Stages 1–3
 npm run build # Strict tsc --noEmit + Vite static bundle
 ```
 

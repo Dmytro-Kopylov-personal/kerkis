@@ -133,6 +133,7 @@ interface IfFrame {
   ifToken: SourceToken;
   condId: string;
   preStack: StackItem[];
+  preRstack: StackItem[];
   inElse: boolean;
   thenLines: EmittedLine[];
   thenStack?: StackItem[];
@@ -148,6 +149,7 @@ interface DoFrame {
   loopVar: string;
   loopFloatVar: string;
   carriedVars: { varName: string; type: WgslType }[];
+  preRstack: StackItem[];
   bodyLines: EmittedLine[];
   savedLines: EmittedLine[];
 }
@@ -253,7 +255,7 @@ export function compileForthKernel(source: string): CompileResult {
   let nextMerge = 0;
   let nextLoop = 0;
   let stack: StackItem[] = [];
-  const rstack: StackItem[] = [];
+  let rstack: StackItem[] = [];
   const trace: TraceStep[] = [];
   let lines: EmittedLine[] = [];
   const controlStack: ControlFrame[] = [];
@@ -344,6 +346,29 @@ export function compileForthKernel(source: string): CompileResult {
     );
   };
 
+  const assertRstackMatches = (
+    expected: StackItem[],
+    token: SourceToken,
+    construct: string,
+  ) => {
+    if (rstack.length !== expected.length) {
+      throw new CompilerError(
+        token,
+        `Unbalanced return stack in \`${construct}\`: expected depth ${expected.length}, got ${rstack.length}.`,
+        "Balance every `>R` with a matching `R>` inside the same branch or loop body.",
+      );
+    }
+    for (let k = 0; k < expected.length; k++) {
+      if (rstack[k].type !== expected[k].type || rstack[k].id !== expected[k].id) {
+        throw new CompilerError(
+          token,
+          `Return stack slot ${k} modified across \`${construct}\` (\`${expected[k].type}\` vs \`${rstack[k].type}\`).`,
+          "Avoid mutating return-stack entries owned outside the branch or loop body.",
+        );
+      }
+    }
+  };
+
   const recordStep = (
     token: SourceToken,
     callStack: string[],
@@ -404,18 +429,36 @@ export function compileForthKernel(source: string): CompileResult {
       // 2. Numeric & boolean literals
       if (/^[+-]?\d+i$/i.test(tok.raw)) {
         const val = parseInt(tok.raw.slice(0, -1), 10);
+        if (!Number.isSafeInteger(val) || val < -2147483648 || val > 2147483647) {
+          throw new CompilerError(
+            tok,
+            `\`i32\` literal \`${tok.raw}\` is out of 32-bit signed integer range (-2147483648..2147483647).`,
+          );
+        }
         pushSsa("i32", `${val}i`, tok, tok.raw);
         recordStep(tok, callStack, "literal", "( -- i32 )", before);
         continue;
       }
       if (/^\d+u$/i.test(tok.raw)) {
         const val = parseInt(tok.raw.slice(0, -1), 10);
+        if (!Number.isSafeInteger(val) || val < 0 || val > 4294967295) {
+          throw new CompilerError(
+            tok,
+            `\`u32\` literal \`${tok.raw}\` is out of 32-bit unsigned integer range (0..4294967295).`,
+          );
+        }
         pushSsa("u32", `${val}u`, tok, tok.raw);
         recordStep(tok, callStack, "literal", "( -- u32 )", before);
         continue;
       }
       if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(tok.raw)) {
         const val = Number(tok.raw);
+        if (!Number.isFinite(val) || Math.abs(val) > 3.4028234663852886e38) {
+          throw new CompilerError(
+            tok,
+            `Float literal \`${tok.raw}\` is non-finite or out of \`f32\` range.`,
+          );
+        }
         pushSsa("f32", formatFloatLiteral(val), tok, tok.raw);
         recordStep(tok, callStack, "literal", "( -- f32 )", before);
         continue;
@@ -506,7 +549,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a -- a a )",
             before,
-            "0 GPU instructions — compile-time stack alias",
+            "Compile-time stack alias (no WGSL emitted)",
           );
           break;
         }
@@ -518,7 +561,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a -- )",
             before,
-            "0 GPU instructions — compile-time stack pop",
+            "Compile-time stack pop (no WGSL emitted)",
           );
           break;
         }
@@ -532,7 +575,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b -- b a )",
             before,
-            "0 GPU instructions — compile-time register rename",
+            "Compile-time register rename (no WGSL emitted)",
           );
           break;
         }
@@ -547,7 +590,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b -- a b a )",
             before,
-            "0 GPU instructions — compile-time stack alias",
+            "Compile-time stack alias (no WGSL emitted)",
           );
           break;
         }
@@ -562,7 +605,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b c -- b c a )",
             before,
-            "0 GPU instructions — compile-time register rotation",
+            "Compile-time register rotation (no WGSL emitted)",
           );
           break;
         }
@@ -577,7 +620,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b c -- c a b )",
             before,
-            "0 GPU instructions — compile-time register rotation",
+            "Compile-time register rotation (no WGSL emitted)",
           );
           break;
         }
@@ -591,7 +634,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b -- b )",
             before,
-            "0 GPU instructions — compile-time stack edit",
+            "Compile-time stack edit (no WGSL emitted)",
           );
           break;
         }
@@ -606,7 +649,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b -- b a b )",
             before,
-            "0 GPU instructions — compile-time stack edit",
+            "Compile-time stack edit (no WGSL emitted)",
           );
           break;
         }
@@ -621,7 +664,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b -- a b a b )",
             before,
-            "0 GPU instructions — compile-time stack alias",
+            "Compile-time stack alias (no WGSL emitted)",
           );
           break;
         }
@@ -634,7 +677,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a b -- )",
             before,
-            "0 GPU instructions — compile-time stack pop",
+            "Compile-time stack pop (no WGSL emitted)",
           );
           break;
         }
@@ -647,7 +690,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( a -- ) ( R: -- a )",
             before,
-            "0 GPU instructions — stashed on compile-time return stack",
+            "Stashed on compile-time return stack (no WGSL emitted)",
           );
           break;
         }
@@ -664,7 +707,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( -- a ) ( R: a -- )",
             before,
-            "0 GPU instructions — popped from compile-time return stack",
+            "Popped from compile-time return stack (no WGSL emitted)",
           );
           break;
         }
@@ -681,7 +724,7 @@ export function compileForthKernel(source: string): CompileResult {
             "stack",
             "( -- a ) ( R: a -- a )",
             before,
-            "0 GPU instructions — copied from compile-time return stack",
+            "Copied from compile-time return stack (no WGSL emitted)",
           );
           break;
         }
@@ -827,6 +870,12 @@ export function compileForthKernel(source: string): CompileResult {
             throw new CompilerError(tok, "`SMOOTHSTEP` expects f32 or vecNf.");
           }
           const t = x.type;
+          if (e0.type !== t && e0.type !== "f32") {
+            throw new CompilerError(tok, `\`SMOOTHSTEP\` lower edge type \`${e0.type}\` mismatches \`${t}\`.`);
+          }
+          if (e1.type !== t && e1.type !== "f32") {
+            throw new CompilerError(tok, `\`SMOOTHSTEP\` upper edge type \`${e1.type}\` mismatches \`${t}\`.`);
+          }
           const e0Expr = e0.type === "f32" && isVecType(t) ? `${t}(${e0.id})` : e0.id;
           const e1Expr = e1.type === "f32" && isVecType(t) ? `${t}(${e1.id})` : e1.id;
           pushSsa(t, `smoothstep(${e0Expr}, ${e1Expr}, ${x.id})`, tok);
@@ -889,6 +938,13 @@ export function compileForthKernel(source: string): CompileResult {
             throw new CompilerError(
               tok,
               `Comparison \`${w}\` expects matching scalars, got \`${a.type}\` and \`${b.type}\`.`,
+            );
+          }
+          if (a.type === "bool" && w !== "=" && w !== "!=") {
+            throw new CompilerError(
+              tok,
+              `Relational comparison \`${w}\` is not supported on \`bool\` operands.`,
+              "Use `=` or `!=` to compare booleans.",
             );
           }
           const wgslOp = w === "=" ? "==" : w;
@@ -1068,6 +1124,7 @@ export function compileForthKernel(source: string): CompileResult {
             ifToken: tok,
             condId: cond.id,
             preStack: [...stack],
+            preRstack: [...rstack],
             inElse: false,
             thenLines: [],
             elseLines: [],
@@ -1084,9 +1141,11 @@ export function compileForthKernel(source: string): CompileResult {
           if (!top || top.kind !== "if" || top.inElse) {
             throw new CompilerError(tok, "Unexpected `ELSE` without matching `IF`.");
           }
+          assertRstackMatches(top.preRstack, tok, "IF ... ELSE");
           top.thenStack = [...stack];
           top.inElse = true;
           stack = [...top.preStack];
+          rstack = [...top.preRstack];
           lines = top.elseLines;
           recordStep(tok, callStack, "control", "( -- )", before);
           break;
@@ -1096,6 +1155,7 @@ export function compileForthKernel(source: string): CompileResult {
           if (!top || top.kind !== "if") {
             throw new CompilerError(tok, "Unexpected `THEN` without matching `IF`.");
           }
+          assertRstackMatches(top.preRstack, tok, "IF ... THEN");
           const thenStack = top.inElse ? top.thenStack! : [...stack];
           const elseStack = top.inElse ? [...stack] : [...top.preStack];
           if (thenStack.length !== elseStack.length) {
@@ -1195,6 +1255,7 @@ export function compileForthKernel(source: string): CompileResult {
             loopVar,
             loopFloatVar,
             carriedVars,
+            preRstack: [...rstack],
             bodyLines: [],
             savedLines: lines,
           };
@@ -1219,6 +1280,7 @@ export function compileForthKernel(source: string): CompileResult {
           if (!top || top.kind !== "do") {
             throw new CompilerError(tok, "Unexpected `LOOP` without matching `DO`.");
           }
+          assertRstackMatches(top.preRstack, tok, "DO ... LOOP");
           if (stack.length !== top.carriedVars.length) {
             throw new CompilerError(
               tok,

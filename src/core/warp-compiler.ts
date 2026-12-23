@@ -175,6 +175,13 @@ export function compileWarpForth(source: string): WarpCompileResult {
     throw new WarpCompilerError(tok, `Expected integer/lane offset at \`${tok.raw}\`, got \`${item.type}\`.`);
   };
 
+  const requireDeltaU32 = (item: StackItem, tok: SourceToken): string => {
+    if (item.type === "u32") return `min(${item.id}, 31u)`;
+    if (item.type === "i32") return `u32(clamp(${item.id}, 0i, 31i))`;
+    if (item.type === "f32") return `u32(clamp(${item.id}, 0.0, 31.0))`;
+    throw new WarpCompilerError(tok, `Expected integer/lane offset at \`${tok.raw}\`, got \`${item.type}\`.`);
+  };
+
   const record = (
     tok: SourceToken,
     callStack: string[],
@@ -216,8 +223,15 @@ export function compileWarpForth(source: string): WarpCompileResult {
         continue;
       }
 
-      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(tok.raw)) {
-        const val = fmtFloat(Number(tok.raw));
+      if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(tok.raw)) {
+        const num = Number(tok.raw);
+        if (!Number.isFinite(num) || Math.abs(num) > 3.4028234663852886e38) {
+          throw new WarpCompilerError(
+            tok,
+            `Float literal \`${tok.raw}\` is non-finite or out of \`f32\` range.`,
+          );
+        }
+        const val = fmtFloat(num);
         pushSsa("f32", val, val, tok);
         record(tok, callStack, "literal", "( -- f32 )", before);
         continue;
@@ -377,7 +391,7 @@ export function compileWarpForth(source: string): WarpCompileResult {
           throw new WarpCompilerError(
             tok,
             `Divergent \`${w}\` is not allowed in Warp-Forth — all 32 lanes must stay in uniform lockstep for warp shuffles.`,
-            "Replace `IF` with branchless `SELECT ( falseVal trueVal cond -- val )`!",
+            "Replace `IF` with branchless `SELECT ( falseVal trueVal cond -- val )`.",
           );
 
         // --- WARP-AS-A-STACK COLLECTIVE WORDS ---
@@ -389,7 +403,7 @@ export function compileWarpForth(source: string): WarpCompileResult {
           const mExpr = requireU32(mask, tok);
           const id = `t${nextSsa++}`;
           emitWorkgroupMulti(
-            `let ${id}: f32 = subgroupShuffleXor(${vExpr}, ${mExpr});`,
+            `let ${id}: f32 = subgroupShuffleXor(${vExpr}, (${mExpr} & 31u));`,
             [
               `wg_scratch[lane] = ${vExpr};`,
               `workgroupBarrier();`,
@@ -414,14 +428,15 @@ export function compileWarpForth(source: string): WarpCompileResult {
           const delta = pop(tok);
           const val = pop(tok);
           const vExpr = requireF32(val, tok);
-          const dExpr = requireU32(delta, tok);
+          const dExpr = requireDeltaU32(delta, tok);
           const id = `t${nextSsa++}`;
           emitWorkgroupMulti(
             `let ${id}: f32 = subgroupShuffleUp(${vExpr}, ${dExpr});`,
             [
               `wg_scratch[lane] = ${vExpr};`,
               `workgroupBarrier();`,
-              `let ${id}: f32 = wg_scratch[select(0u, lane - ${dExpr}, lane >= ${dExpr})];`,
+              `let ${id}_d: u32 = ${dExpr};`,
+              `let ${id}: f32 = wg_scratch[select(0u, lane - ${id}_d, lane >= ${id}_d)];`,
               `workgroupBarrier();`,
             ],
           );
@@ -442,14 +457,15 @@ export function compileWarpForth(source: string): WarpCompileResult {
           const delta = pop(tok);
           const val = pop(tok);
           const vExpr = requireF32(val, tok);
-          const dExpr = requireU32(delta, tok);
+          const dExpr = requireDeltaU32(delta, tok);
           const id = `t${nextSsa++}`;
           emitWorkgroupMulti(
             `let ${id}: f32 = subgroupShuffleDown(${vExpr}, ${dExpr});`,
             [
               `wg_scratch[lane] = ${vExpr};`,
               `workgroupBarrier();`,
-              `let ${id}: f32 = wg_scratch[min(31u, lane + ${dExpr})];`,
+              `let ${id}_d: u32 = ${dExpr};`,
+              `let ${id}: f32 = wg_scratch[select(31u, lane + ${id}_d, ${id}_d < 32u - lane)];`,
               `workgroupBarrier();`,
             ],
           );

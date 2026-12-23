@@ -150,17 +150,34 @@ export function parseForProbe(source: string): ParsedProgram {
   let p = 0;
   while (p < tokens.length) {
     if (tokens[p].word === ":") {
-      const name = tokens[p + 1]?.word;
+      if (p + 1 >= tokens.length) {
+        throw new Error("Expected a word name after `:`");
+      }
+      const name = tokens[p + 1].word;
+      if (name === ";" || name === ":") {
+        throw new Error(`Invalid word name \`${tokens[p + 1].raw}\` after \`:\``);
+      }
       const body: SourceToken[] = [];
       p += 2;
-      while (p < tokens.length && tokens[p].word !== ";") {
+      let closed = false;
+      while (p < tokens.length) {
+        if (tokens[p].word === ";") {
+          closed = true;
+          p++;
+          break;
+        }
+        if (tokens[p].word === ":") {
+          throw new Error(`Nested \`:\` inside definition of \`${name}\``);
+        }
         body.push(tokens[p]);
         p++;
       }
-      if (tokens[p]?.word === ";") p++;
-      if (name) words.set(name, body);
+      if (!closed) {
+        throw new Error(`Unclosed definition \`: ${name}\` — expected \`;\``);
+      }
+      words.set(name, body);
     } else if (tokens[p].word === ";") {
-      p++;
+      throw new Error("Unexpected `;` outside of a `: NAME ... ;` definition");
     } else {
       mainTokens.push(tokens[p]);
       p++;
@@ -181,10 +198,20 @@ export function evaluatePixelProbe(
   inputs: ProbeInputs,
   recordTrace = true,
 ): ProbeResult {
-  const prog = typeof sourceOrProgram === "string" ? parseForProbe(sourceOrProgram) : sourceOrProgram;
+  let prog: ParsedProgram;
+  try {
+    prog = typeof sourceOrProgram === "string" ? parseForProbe(sourceOrProgram) : sourceOrProgram;
+  } catch (err) {
+    return {
+      ok: false,
+      steps: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
   const stack: ConcreteValue[] = [];
   const rstack: ConcreteValue[] = [];
   const loopIndices: number[] = [];
+  const activeCallChain = new Set<string>(prog.entryCallStack);
   const steps: ProbeStep[] = [];
   let outputPixel: [number, number, number, number] | undefined;
   let stepIndex = 0;
@@ -256,8 +283,16 @@ export function evaluatePixelProbe(
       const before = recordTrace ? stack.map(cloneVal) : [];
 
       if (prog.words.has(w)) {
+        if (activeCallChain.has(w)) {
+          throw new Error(`Recursive call to \`${w}\` is not allowed in GPU kernels.`);
+        }
         record(tok, callStack, "word-call", "( inline )", before, `Inlining : ${w}`);
-        runTokens(prog.words.get(w)!, [...callStack, w]);
+        activeCallChain.add(w);
+        try {
+          runTokens(prog.words.get(w)!, [...callStack, w]);
+        } finally {
+          activeCallChain.delete(w);
+        }
         continue;
       }
 
@@ -639,6 +674,12 @@ export function evaluatePixelProbe(
         case "=":
         case "!=": {
           const b = pop(), a = pop();
+          if (a.type !== b.type || a.type === "vec2f" || a.type === "vec3f" || a.type === "vec4f") {
+            throw new Error(`Comparison ${w} expects matching scalars, got ${a.type} and ${b.type}`);
+          }
+          if (a.type === "bool" && w !== "=" && w !== "!=") {
+            throw new Error(`Relational comparison ${w} is not supported on bool`);
+          }
           const av = a.type === "bool" ? (a.v ? 1 : 0) : asNumber(a);
           const bv = b.type === "bool" ? (b.v ? 1 : 0) : asNumber(b);
           const res =
@@ -910,15 +951,12 @@ export class CpuFallbackEngine {
   }): number {
     if (!this.program) return 0;
     const t0 = performance.now();
-    const prev = this.ping ? this.texB : this.texA;
     const next = this.ping ? this.texA : this.texB;
     const w = this.width;
     const h = this.height;
 
-    const samplePrev = (ix: number, iy: number): [number, number, number, number] => {
-      const idx = (iy * w + ix) * 4;
-      return [prev[idx], prev[idx + 1], prev[idx + 2], prev[idx + 3]];
-    };
+    const samplePrev = (ix: number, iy: number): [number, number, number, number] =>
+      this.samplePrev(ix, iy);
 
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {

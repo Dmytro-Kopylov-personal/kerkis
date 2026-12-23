@@ -93,6 +93,11 @@ export class ForthItcVm {
   private snapshots: VmSnapshot[] = [];
   private nextSnapId = 1;
 
+  // Compiler & loop safety state
+  private controlStack: { kind: "if" | "else" | "begin" | "do"; addr: number; skipAddr?: number }[] = [];
+  private colonDef: { savedHere: number; savedLatest: number; headerAddr: number; savedSp: number } | null = null;
+  private loopDepth = 0;
+
   // Cached core XTs for compiler words
   private xtExit = 0;
   private xtLit = 0;
@@ -249,7 +254,7 @@ export class ForthItcVm {
   }
 
   comma(val: number) {
-    if (this.HERE + 4 >= this.SP) {
+    if (this.HERE + 4 >= Math.min(SP_LIMIT, this.SP)) {
       throw new Error("Dictionary collided with Data Stack (out of 64 KB RAM)");
     }
     this.writeCell(this.HERE, val | 0);
@@ -263,12 +268,17 @@ export class ForthItcVm {
     if (bytes.length === 0 || bytes.length > 31) {
       throw new Error(`Invalid word name length: "${name}"`);
     }
-    this.HERE = this.align4(this.HERE);
-    const entryAddr = this.HERE;
+    const entryAddr = this.align4(this.HERE);
+    const endAddr = this.align4(entryAddr + 5 + bytes.length);
+    if (endAddr >= Math.min(SP_LIMIT, this.SP)) {
+      throw new Error("Dictionary collided with Data Stack (out of 64 KB RAM)");
+    }
+
+    const prevLatest = this.LATEST;
+    this.HERE = entryAddr;
 
     // 1. Link pointer
-    this.comma(this.LATEST);
-    this.LATEST = entryAddr;
+    this.comma(prevLatest);
 
     // 2. Flags + length byte
     this.writeByte(this.HERE, (flags & (FLAG_IMMEDIATE | FLAG_HIDDEN)) | (bytes.length & LEN_MASK));
@@ -279,11 +289,11 @@ export class ForthItcVm {
       this.writeByte(this.HERE + i, bytes[i]);
     }
     const endName = this.HERE + bytes.length;
-    const aligned = this.align4(endName);
-    for (let i = endName; i < aligned; i++) {
+    for (let i = endName; i < endAddr; i++) {
       this.writeByte(i, 0);
     }
-    this.HERE = aligned;
+    this.HERE = endAddr;
+    this.LATEST = entryAddr;
     return this.HERE; // XT (Codeword address)
   }
 
@@ -471,6 +481,45 @@ export class ForthItcVm {
     return this.inputTokens[this.inputPos++];
   }
 
+  private parseInBase(raw: string, radix: number): number | null {
+    const m = raw.match(/^([+-]?)([0-9a-zA-Z]+)$/);
+    if (!m) return null;
+    const sign = m[1] === "-" ? -1 : 1;
+    const digits = m[2].toUpperCase();
+    let acc = 0;
+    for (let i = 0; i < digits.length; i++) {
+      const ch = digits.charCodeAt(i);
+      let d = -1;
+      if (ch >= 48 && ch <= 57) d = ch - 48;
+      else if (ch >= 65 && ch <= 90) d = ch - 55;
+      if (d < 0 || d >= radix) return null;
+      acc = (Math.imul(acc, radix) + d) | 0;
+    }
+    return (sign * acc) | 0;
+  }
+
+  private resetTransientState() {
+    this.controlStack = [];
+    this.colonDef = null;
+    this.loopDepth = 0;
+  }
+
+  private rollbackOnError(savedHere: number, savedLatest: number) {
+    if (this.colonDef) {
+      this.HERE = this.colonDef.savedHere;
+      this.LATEST = this.colonDef.savedLatest;
+      this.SP = this.colonDef.savedSp;
+      this.colonDef = null;
+    } else if (this.STATE !== 0) {
+      this.HERE = savedHere;
+      this.LATEST = savedLatest;
+    }
+    this.STATE = 0;
+    this.IP = 0;
+    this.RP = RP_INIT;
+    this.resetTransientState();
+  }
+
   // --- Outer Interpreter ---
   eval(source: string, recordSnapshot = true): EvalResult {
     const prevTokens = this.inputTokens;
@@ -481,8 +530,9 @@ export class ForthItcVm {
     this.lastReads = [];
     this.lastWrites = [];
     this.stepsThisEval = 0;
+    this.resetTransientState();
 
-    // Backup dictionary pointers in case of mid-definition error so no zombie hidden header remains
+    // Fallback backup if STATE is entered manually via `]` outside `:`
     const savedHere = this.HERE;
     const savedLatest = this.LATEST;
 
@@ -501,18 +551,6 @@ export class ForthItcVm {
           continue;
         }
 
-        // Try integer literal
-        if (/^[+-]?\d+$/.test(tok)) {
-          const val = parseInt(tok, this.BASE || 10) | 0;
-          if (this.STATE === 0) {
-            this.push(val);
-          } else {
-            this.comma(this.xtLit);
-            this.comma(val);
-          }
-          continue;
-        }
-
         if (/^0x[0-9a-fA-F]+$/i.test(tok)) {
           const val = parseInt(tok.slice(2), 16) | 0;
           if (this.STATE === 0) {
@@ -524,10 +562,23 @@ export class ForthItcVm {
           continue;
         }
 
+        // Try radix-aware integer literal according to BASE (2..36)
+        const base = this.BASE >= 2 && this.BASE <= 36 ? this.BASE : 10;
+        const parsed = this.parseInBase(tok, base);
+        if (parsed !== null) {
+          if (this.STATE === 0) {
+            this.push(parsed);
+          } else {
+            this.comma(this.xtLit);
+            this.comma(parsed);
+          }
+          continue;
+        }
+
         throw new Error(`Unknown word: "${tok}"`);
       }
 
-      if (this.STATE !== 0) {
+      if (this.STATE !== 0 || this.colonDef !== null) {
         throw new Error("Unclosed colon definition — missing `;`.");
       }
 
@@ -542,13 +593,7 @@ export class ForthItcVm {
         stepsExecuted: this.stepsThisEval,
       };
     } catch (err) {
-      if (this.STATE !== 0) {
-        this.HERE = savedHere;
-        this.LATEST = savedLatest;
-      }
-      this.STATE = 0;
-      this.IP = 0;
-      this.RP = RP_INIT;
+      this.rollbackOnError(savedHere, savedLatest);
       return {
         ok: false,
         output: this.outputBuf,
@@ -590,6 +635,10 @@ export class ForthItcVm {
     this.W = snap.W;
     this.SP = snap.SP;
     this.RP = snap.RP;
+    this.outputBuf = snap.output;
+    this.loopDepth = 0;
+    this.controlStack = [];
+    this.colonDef = null;
     this.lastReads = [];
     this.lastWrites = [];
     return true;
@@ -634,21 +683,34 @@ export class ForthItcVm {
 
     // (DOES>): runtime helper that patches LATEST word's codeword to current IP, then exits defining word
     this.xtSetDoes = this.addPrimitive("(DOES>)", () => {
+      if (this.LATEST === 0) {
+        throw new Error("DOES> requires a word created with CREATE");
+      }
       const latestXt = this.headerToXt(this.LATEST);
+      if (this.readCell(latestXt) !== this.readCell(this.xtDoVar)) {
+        throw new Error("DOES> can only modify a word created with CREATE");
+      }
       this.writeCell(latestXt, this.IP);
       this.IP = this.rpop();
     });
 
-    // Loop runtime primitives: (DO) pushes limit & index to return stack; (LOOP) increments & branches
+    // Loop runtime primitives: (DO) skips body when start >= limit, else pushes limit & start; (LOOP) increments & branches
     this.xtDo = this.addPrimitive("(DO)", () => {
       const start = this.pop();
       const limit = this.pop();
-      this.rpush(limit);
-      this.rpush(start);
+      if (start >= limit) {
+        const skipOffset = this.readCell(this.IP);
+        this.IP += skipOffset;
+      } else {
+        this.IP += 4;
+        this.rpush(limit);
+        this.rpush(start);
+        this.loopDepth++;
+      }
     });
 
     this.xtLoop = this.addPrimitive("(LOOP)", () => {
-      const idx = this.rpop() + 1;
+      const idx = (this.rpop() + 1) | 0;
       const limit = this.rpop();
       if (idx < limit) {
         this.rpush(limit);
@@ -656,12 +718,15 @@ export class ForthItcVm {
         const offset = this.readCell(this.IP);
         this.IP += offset;
       } else {
+        this.loopDepth = Math.max(0, this.loopDepth - 1);
         this.IP += 4;
       }
     });
 
     this.addPrimitive("I", () => {
-      if (this.RP >= RP_INIT) throw new Error("I outside DO..LOOP");
+      if (this.loopDepth <= 0 || this.RP >= RP_INIT) {
+        throw new Error("I outside DO..LOOP");
+      }
       this.push(this.readCell(this.RP));
     });
 
@@ -791,12 +856,12 @@ export class ForthItcVm {
     this.addPrimitive("LSHIFT", () => {
       const n = this.pop();
       const a = this.pop();
-      this.push(a << n);
+      this.push(n < 0 || n >= 32 ? 0 : a << n);
     });
     this.addPrimitive("RSHIFT", () => {
       const n = this.pop();
       const a = this.pop();
-      this.push(a >>> n);
+      this.push(n < 0 || n >= 32 ? 0 : a >>> n);
     });
 
     // 4. Physical RAM Access
@@ -818,7 +883,8 @@ export class ForthItcVm {
     this.addPrimitive("ALLOT", () => {
       const bytes = this.pop();
       const next = this.HERE + bytes;
-      if (next < DICT_START || next >= this.SP) throw new Error("ALLOT out of RAM bounds");
+      const minHere = Math.max(DICT_START, this.LATEST);
+      if (next < minHere || next > SP_LIMIT) throw new Error("ALLOT out of RAM bounds");
       this.HERE = next;
     });
     this.addPrimitive("ALIGN", () => {
@@ -828,9 +894,17 @@ export class ForthItcVm {
 
     // 5. Compiler & Metaprogramming Words
     this.addPrimitive(":", () => {
+      if (this.STATE !== 0 || this.colonDef !== null) {
+        throw new Error("Nested `:` is not allowed inside a colon definition");
+      }
       const name = this.nextWord();
       if (!name) throw new Error("Expected word name after `:`");
+      const savedHere = this.HERE;
+      const savedLatest = this.LATEST;
+      const savedSp = this.SP;
+      this.colonDef = { savedHere, savedLatest, headerAddr: savedLatest, savedSp };
       this.createHeader(name, FLAG_HIDDEN);
+      this.colonDef.headerAddr = this.LATEST;
       this.comma(0); // Codeword 0 = DOCOL
       this.STATE = -1;
     });
@@ -838,11 +912,16 @@ export class ForthItcVm {
     this.addPrimitive(
       ";",
       () => {
-        if (this.STATE === 0) throw new Error("`;` outside colon definition");
+        if (this.STATE === 0 || !this.colonDef) throw new Error("`;` outside colon definition");
+        if (this.controlStack.length > 0) {
+          const unclosed = this.controlStack[this.controlStack.length - 1];
+          throw new Error(`Unclosed \`${unclosed.kind.toUpperCase()}\` in colon definition.`);
+        }
         this.comma(this.xtExit);
-        // Clear HIDDEN bit on LATEST
-        const meta = this.u8[this.LATEST + 4];
-        this.writeByte(this.LATEST + 4, meta & ~FLAG_HIDDEN);
+        // Clear HIDDEN bit on the colon definition's own header
+        const meta = this.u8[this.colonDef.headerAddr + 4];
+        this.writeByte(this.colonDef.headerAddr + 4, meta & ~FLAG_HIDDEN);
+        this.colonDef = null;
         this.STATE = 0;
       },
       FLAG_IMMEDIATE,
@@ -902,7 +981,7 @@ export class ForthItcVm {
       () => {
         requireCompile("IF");
         this.comma(this.xt0Branch);
-        this.push(this.HERE);
+        this.controlStack.push({ kind: "if", addr: this.HERE });
         this.comma(0); // placeholder offset
       },
       FLAG_IMMEDIATE,
@@ -912,12 +991,15 @@ export class ForthItcVm {
       "ELSE",
       () => {
         requireCompile("ELSE");
+        const ifFrame = this.controlStack.pop();
+        if (!ifFrame || ifFrame.kind !== "if") {
+          throw new Error("Unexpected `ELSE` without matching `IF`.");
+        }
         this.comma(this.xtBranch);
         const elsePatchAddr = this.HERE;
         this.comma(0);
-        const ifPatchAddr = this.pop();
-        this.writeCell(ifPatchAddr, this.HERE - ifPatchAddr);
-        this.push(elsePatchAddr);
+        this.writeCell(ifFrame.addr, this.HERE - ifFrame.addr);
+        this.controlStack.push({ kind: "else", addr: elsePatchAddr });
       },
       FLAG_IMMEDIATE,
     );
@@ -926,8 +1008,11 @@ export class ForthItcVm {
       "THEN",
       () => {
         requireCompile("THEN");
-        const patchAddr = this.pop();
-        this.writeCell(patchAddr, this.HERE - patchAddr);
+        const frame = this.controlStack.pop();
+        if (!frame || (frame.kind !== "if" && frame.kind !== "else")) {
+          throw new Error("Unexpected `THEN` without matching `IF`.");
+        }
+        this.writeCell(frame.addr, this.HERE - frame.addr);
       },
       FLAG_IMMEDIATE,
     );
@@ -936,7 +1021,7 @@ export class ForthItcVm {
       "BEGIN",
       () => {
         requireCompile("BEGIN");
-        this.push(this.HERE);
+        this.controlStack.push({ kind: "begin", addr: this.HERE });
       },
       FLAG_IMMEDIATE,
     );
@@ -945,9 +1030,12 @@ export class ForthItcVm {
       "UNTIL",
       () => {
         requireCompile("UNTIL");
-        const dest = this.pop();
+        const frame = this.controlStack.pop();
+        if (!frame || frame.kind !== "begin") {
+          throw new Error("Unexpected `UNTIL` without matching `BEGIN`.");
+        }
         this.comma(this.xt0Branch);
-        this.comma(dest - this.HERE);
+        this.comma(frame.addr - this.HERE);
       },
       FLAG_IMMEDIATE,
     );
@@ -956,9 +1044,12 @@ export class ForthItcVm {
       "AGAIN",
       () => {
         requireCompile("AGAIN");
-        const dest = this.pop();
+        const frame = this.controlStack.pop();
+        if (!frame || frame.kind !== "begin") {
+          throw new Error("Unexpected `AGAIN` without matching `BEGIN`.");
+        }
         this.comma(this.xtBranch);
-        this.comma(dest - this.HERE);
+        this.comma(frame.addr - this.HERE);
       },
       FLAG_IMMEDIATE,
     );
@@ -968,7 +1059,9 @@ export class ForthItcVm {
       () => {
         requireCompile("DO");
         this.comma(this.xtDo);
-        this.push(this.HERE);
+        const skipAddr = this.HERE;
+        this.comma(0); // placeholder skip offset past LOOP
+        this.controlStack.push({ kind: "do", addr: this.HERE, skipAddr });
       },
       FLAG_IMMEDIATE,
     );
@@ -977,9 +1070,13 @@ export class ForthItcVm {
       "LOOP",
       () => {
         requireCompile("LOOP");
-        const loopStart = this.pop();
+        const frame = this.controlStack.pop();
+        if (!frame || frame.kind !== "do" || frame.skipAddr === undefined) {
+          throw new Error("Unexpected `LOOP` without matching `DO`.");
+        }
         this.comma(this.xtLoop);
-        this.comma(loopStart - this.HERE);
+        this.comma(frame.addr - this.HERE);
+        this.writeCell(frame.skipAddr, this.HERE - frame.skipAddr);
       },
       FLAG_IMMEDIATE,
     );

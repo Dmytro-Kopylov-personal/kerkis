@@ -16,10 +16,13 @@ export class WebGpuWarpEngine {
   private inBuf: GPUBuffer;
   private outBuf: GPUBuffer;
   private readBuf: GPUBuffer;
+  private bindGroupLayout: GPUBindGroupLayout;
+  private pipelineLayout: GPUPipelineLayout;
   private querySet: GPUQuerySet | null = null;
   private queryResolveBuf: GPUBuffer | null = null;
   private queryReadBuf: GPUBuffer | null = null;
   private busy = false;
+  private destroyed = false;
 
   private constructor(device: GPUDevice, hasSubgroups: boolean, hasTimestamps: boolean) {
     this.device = device;
@@ -39,6 +42,24 @@ export class WebGpuWarpEngine {
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
 
+    this.bindGroupLayout = device.createBindGroupLayout({
+      entries: [
+        {
+          binding: 0,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: "read-only-storage" },
+        },
+        {
+          binding: 1,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: "storage" },
+        },
+      ],
+    });
+    this.pipelineLayout = device.createPipelineLayout({
+      bindGroupLayouts: [this.bindGroupLayout],
+    });
+
     if (hasTimestamps) {
       this.querySet = device.createQuerySet({ type: "timestamp", count: 2 });
       this.queryResolveBuf = device.createBuffer({
@@ -50,6 +71,13 @@ export class WebGpuWarpEngine {
         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
       });
     }
+
+    void device.lost.then((info) => {
+      if (!this.destroyed) {
+        console.warn(`WebGPU warp device lost (${info.reason}): ${info.message}`);
+        this.destroyed = true;
+      }
+    });
   }
 
   static async create(): Promise<WebGpuWarpEngine | null> {
@@ -57,16 +85,65 @@ export class WebGpuWarpEngine {
     try {
       const adapter = await navigator.gpu.requestAdapter();
       if (!adapter) return null;
-      const hasSubgroups = adapter.features.has("subgroups" as GPUFeatureName);
-      const hasTimestamps = adapter.features.has("timestamp-query");
-      const requiredFeatures: GPUFeatureName[] = [];
-      if (hasSubgroups) requiredFeatures.push("subgroups" as GPUFeatureName);
-      if (hasTimestamps) requiredFeatures.push("timestamp-query");
-      const device = await adapter.requestDevice({ requiredFeatures });
-      return new WebGpuWarpEngine(device, hasSubgroups, hasTimestamps);
+      const adapterInfo = (
+        adapter as unknown as {
+          info?: { subgroupMinSize?: number; subgroupMaxSize?: number };
+        }
+      ).info;
+      const hasSubgroupSizeInfo =
+        typeof adapterInfo?.subgroupMinSize === "number" ||
+        typeof adapterInfo?.subgroupMaxSize === "number";
+      const subgroupSizeOk =
+        !hasSubgroupSizeInfo ||
+        (adapterInfo?.subgroupMinSize === 32 && adapterInfo?.subgroupMaxSize === 32);
+      const wantsSubgroups =
+        adapter.features.has("subgroups" as GPUFeatureName) && subgroupSizeOk;
+      const wantsTimestamps = adapter.features.has("timestamp-query");
+
+      const candidates: { features: GPUFeatureName[]; sg: boolean; ts: boolean }[] = [];
+      if (wantsSubgroups && wantsTimestamps) {
+        candidates.push({
+          features: ["subgroups" as GPUFeatureName, "timestamp-query"],
+          sg: true,
+          ts: true,
+        });
+      }
+      if (wantsSubgroups && !wantsTimestamps) {
+        candidates.push({
+          features: ["subgroups" as GPUFeatureName],
+          sg: true,
+          ts: false,
+        });
+      }
+      if (wantsTimestamps) {
+        candidates.push({ features: ["timestamp-query"], sg: false, ts: true });
+      }
+      candidates.push({ features: [], sg: false, ts: false });
+
+      for (const c of candidates) {
+        try {
+          const device = await adapter.requestDevice({ requiredFeatures: c.features });
+          return new WebGpuWarpEngine(device, c.sg, c.ts);
+        } catch {
+          // Try next narrower feature set
+        }
+      }
+      return null;
     } catch {
       return null;
     }
+  }
+
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.inBuf.destroy();
+    this.outBuf.destroy();
+    this.readBuf.destroy();
+    this.querySet?.destroy();
+    this.queryResolveBuf?.destroy();
+    this.queryReadBuf?.destroy();
+    this.device.destroy();
   }
 
   async runBenchmark(
@@ -74,6 +151,16 @@ export class WebGpuWarpEngine {
     backend: "subgroups" | "workgroup",
     firstWarpInputs: number[],
   ): Promise<WarpBenchResult> {
+    if (this.destroyed) {
+      return {
+        ok: false,
+        backend,
+        gpuUs: null,
+        wallMs: 0,
+        firstWarpOutput: [],
+        error: "WebGPU warp engine destroyed.",
+      };
+    }
     if (this.busy) {
       return {
         ok: false,
@@ -96,11 +183,15 @@ export class WebGpuWarpEngine {
     }
 
     this.busy = true;
+    this.device.pushErrorScope("validation");
+    let scopeOpen = true;
     try {
       const mod = this.device.createShaderModule({ code: wgsl });
       const info = await mod.getCompilationInfo();
       const errs = info.messages.filter((m) => m.type === "error");
       if (errs.length > 0) {
+        scopeOpen = false;
+        await this.device.popErrorScope();
         return {
           ok: false,
           backend,
@@ -112,7 +203,7 @@ export class WebGpuWarpEngine {
       }
 
       const pipeline = await this.device.createComputePipelineAsync({
-        layout: "auto",
+        layout: this.pipelineLayout,
         compute: { module: mod, entryPoint: "main" },
       });
 
@@ -124,7 +215,7 @@ export class WebGpuWarpEngine {
       this.device.queue.writeBuffer(this.inBuf, 0, hostIn);
 
       const bindGroup = this.device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
+        layout: this.bindGroupLayout,
         entries: [
           { binding: 0, resource: { buffer: this.inBuf } },
           { binding: 1, resource: { buffer: this.outBuf } },
@@ -155,6 +246,19 @@ export class WebGpuWarpEngine {
         enc.copyBufferToBuffer(this.queryResolveBuf, 0, this.queryReadBuf, 0, 16);
       }
       this.device.queue.submit([enc.finish()]);
+
+      scopeOpen = false;
+      const valErr = await this.device.popErrorScope();
+      if (valErr) {
+        return {
+          ok: false,
+          backend,
+          gpuUs: null,
+          wallMs: 0,
+          firstWarpOutput: [],
+          error: `WebGPU validation error: ${valErr.message}`,
+        };
+      }
 
       await this.readBuf.mapAsync(GPUMapMode.READ);
       let outSlice: number[] = [];
@@ -193,6 +297,9 @@ export class WebGpuWarpEngine {
         error: err instanceof Error ? err.message : String(err),
       };
     } finally {
+      if (scopeOpen) {
+        void this.device.popErrorScope().catch(() => {});
+      }
       this.busy = false;
     }
   }

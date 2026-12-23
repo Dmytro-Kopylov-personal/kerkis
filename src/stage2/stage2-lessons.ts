@@ -14,7 +14,7 @@ export const STAGE2_PRESETS: Stage2Preset[] = [
     title: "Metaprogramming: CREATE ... DOES>",
     hasGpuLoop: false,
     summary:
-      "Define a brand-new language keyword (ADDER) inside Forth itself! Watch HERE advance in the 64 KB RAM bar and click +10 in the Dictionary Inspector to see its DODOES codeword pointing straight to the runtime body.",
+      "Define a new language keyword (ADDER) inside Forth itself. Watch HERE advance in the 64 KB RAM bar and click +10 in the Dictionary Inspector to see its DODOES codeword pointing straight to the runtime body.",
     code: `\\ Stage 2 Preset 01 — Writing New Keywords Inside Forth
 \\ CREATE lays down a header in 64 KB RAM; DOES> attaches shared runtime code.
 
@@ -27,7 +27,7 @@ export const STAGE2_PRESETS: Stage2Preset[] = [
 5 +100 .         \\ prints 105
 CR
 
-\\ Arrays were also defined in Forth inside prelude.fs!
+\\ Arrays were also defined in Forth inside prelude.fs.
 4 ARRAY SCORES
 10 0 SCORES !
 20 1 SCORES !
@@ -40,7 +40,7 @@ CR
     title: "Self-Introspection & Control Flow in RAM",
     hasGpuLoop: false,
     summary:
-      "Inspect the VM's own memory with HERE and @, run a compiled DO..LOOP, and use the Time-Travel Snapshot bar below to rewind all 64 KB of RAM back to Boot and watch your words vanish from memory!",
+      "Inspect the VM's own memory with HERE and @, run a compiled DO..LOOP, and use the Time-Travel Snapshot bar below to rewind the 64 KB RAM back to Boot and watch your words vanish from memory.",
     code: `\\ Stage 2 Preset 02 — Self-Introspection & Loops
 \\ Compute sum of squares 1^2 + 2^2 + ... + 10^2 using a compiled DO..LOOP.
 
@@ -63,9 +63,9 @@ HERE .             \\ byte address where next word will compile`,
     title: "Staged 4-Pass GPU Heat Diffusion",
     hasGpuLoop: true,
     summary:
-      "Heterogeneous staging in action! The 64 KB CPU Forth VM allocates a ping-pong GPU texture via PINGPONG:, compiles a 5-point diffusion shader via KERNEL:, and drives 4 GPU passes per frame inside : FRAME. Drag on the canvas to inject heat!",
+      "Heterogeneous staging in action. The 64 KB CPU Forth VM allocates a ping-pong GPU texture via PINGPONG:, compiles a 5-point diffusion shader via KERNEL:, and drives 4 GPU passes per frame inside : FRAME. Drag on the canvas to inject heat.",
     code: `\\ Stage 2 Preset 03 — CPU Forth Orchestrating Multi-Pass GPU Shaders
-\\ Drag on the canvas to inject hot vermilion embers!
+\\ Drag on the canvas to inject hot vermilion embers.
 
 256 256 PINGPONG: FIELD
 
@@ -84,7 +84,7 @@ KERNEL: DIFFUSE
   0.98 0.34 0.16 RGB SWAP SELECT
   PX! ;KERNEL
 
-\\ Host Forth runs 4 GPU compute dispatches every animation frame!
+\\ Host Forth runs 4 GPU compute dispatches every animation frame.
 : FRAME
   4 0 DO
     DIFFUSE FIELD DISPATCH
@@ -120,7 +120,7 @@ KERNEL: EVOLVE
   DUP 0.94 * OVER 0.30 * ROT 0.16 * RGB
   PX! ;KERNEL
 
-\\ Run SEED-BOARD once right now!
+\\ Run SEED-BOARD once right now.
 SEED-BOARD BOARD DISPATCH
 BOARD SWAP-BUFFERS
 BOARD PRESENT

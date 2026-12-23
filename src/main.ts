@@ -14,7 +14,7 @@ async function boot() {
         <span class="brand-title">KERKIS</span>
         <span class="brand-greek">κερκίς</span>
         <nav class="mode-switch" aria-label="Workspace mode">
-          <button data-mode="story" class="mode-btn active">Story</button>
+          <button data-mode="story" class="mode-btn active" aria-current="page">Story</button>
           <button data-mode="stage1" class="mode-btn">1 · Pixels</button>
           <button data-mode="stage2" class="mode-btn">2 · RAM VM</button>
           <button data-mode="stage3" class="mode-btn">3 · Warp</button>
@@ -64,6 +64,7 @@ async function boot() {
   const stage3 = createStage3View(s3Host, s3Toolbar);
 
   let currentMode: AppMode = "story";
+  let modeSeq = 0;
 
   const syncHash = (mode: AppMode) => {
     const cur = window.location.hash;
@@ -77,9 +78,20 @@ async function boot() {
   };
 
   const setMode = async (mode: AppMode, lessonId?: string, customCode?: string, updateHash = true) => {
+    const req = ++modeSeq;
     currentMode = mode;
     root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.mode === mode);
+      const isActive = btn.dataset.mode === mode;
+      btn.classList.toggle("active", isActive);
+      if (isActive) {
+        btn.setAttribute("aria-current", "page");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
+    });
+
+    root.querySelectorAll<HTMLElement>("[data-drawer], .ref-drawer").forEach((drawer) => {
+      drawer.hidden = true;
     });
 
     storyToolbar.hidden = mode !== "story";
@@ -90,15 +102,27 @@ async function boot() {
 
     if (mode === "stage1") {
       await stage1.mount();
-      if (lessonId) await stage1.loadLesson(lessonId, customCode);
+      if (req !== modeSeq) return;
+      if (lessonId) {
+        await stage1.loadLesson(lessonId, customCode);
+        if (req !== modeSeq) return;
+      }
       stage1.setActive(true);
     } else if (mode === "stage2") {
       await stage2.mount();
-      if (lessonId) await stage2.loadPreset(lessonId);
+      if (req !== modeSeq) return;
+      if (lessonId) {
+        await stage2.loadPreset(lessonId);
+        if (req !== modeSeq) return;
+      }
       stage2.setActive(true);
     } else if (mode === "stage3") {
       await stage3.mount();
-      if (lessonId) await stage3.loadLab(lessonId);
+      if (req !== modeSeq) return;
+      if (lessonId) {
+        await stage3.loadLab(lessonId);
+        if (req !== modeSeq) return;
+      }
       stage3.setActive(true);
     }
 

@@ -78,6 +78,8 @@ export class WebGpuComputeEngine {
   private queryResolveBuf: GPUBuffer | null = null;
   private queryReadBuf: GPUBuffer | null = null;
   private queryPending = false;
+  private compileGen = 0;
+  private destroyed = false;
   lastGpuMs: number | null = null;
 
   private constructor(
@@ -183,6 +185,17 @@ export class WebGpuComputeEngine {
         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
       });
     }
+
+    void device.lost.then((info) => {
+      if (!this.destroyed) {
+        console.warn(`WebGPU device lost (${info.reason}): ${info.message}`);
+        this.destroyed = true;
+      }
+    });
+    device.addEventListener("uncapturederror", (ev) => {
+      const gpuErr = (ev as GPUUncapturedErrorEvent).error;
+      console.error("WebGPU uncaptured error:", gpuErr?.message ?? ev);
+    });
   }
 
   static async create(
@@ -191,29 +204,54 @@ export class WebGpuComputeEngine {
     height = 512,
   ): Promise<WebGpuComputeEngine | null> {
     if (!("gpu" in navigator) || !navigator.gpu) return null;
+    let device: GPUDevice | null = null;
     try {
       const adapter = await navigator.gpu.requestAdapter();
       if (!adapter) return null;
       const hasTimestamps = adapter.features.has("timestamp-query");
       const requiredFeatures: GPUFeatureName[] = hasTimestamps ? ["timestamp-query"] : [];
-      const device = await adapter.requestDevice({ requiredFeatures });
+      device = await adapter.requestDevice({ requiredFeatures });
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext("webgpu");
-      if (!ctx) return null;
+      if (!ctx) {
+        device.destroy();
+        return null;
+      }
       const format = navigator.gpu.getPreferredCanvasFormat();
       ctx.configure({ device, format, alphaMode: "opaque" });
       const info = (adapter as unknown as { info?: { vendor?: string; architecture?: string } }).info;
       const label = info?.vendor ? `${info.vendor} ${info.architecture ?? ""}`.trim() : "WebGPU";
       return new WebGpuComputeEngine(device, ctx, format, width, height, hasTimestamps, label);
     } catch {
+      device?.destroy();
       return null;
     }
   }
 
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.compileGen++;
+    this.namedPipelines.clear();
+    this.computePipeline = null;
+    this.texA.destroy();
+    this.texB.destroy();
+    this.uniformBuf.destroy();
+    this.querySet?.destroy();
+    this.queryResolveBuf?.destroy();
+    this.queryReadBuf?.destroy();
+    this.device.destroy();
+  }
+
   async compileWgsl(wgsl: string): Promise<{ ok: boolean; error?: string }> {
+    if (this.destroyed) return { ok: false, error: "WebGPU engine destroyed." };
+    const gen = ++this.compileGen;
     const mod = this.device.createShaderModule({ code: wgsl });
     const info = await mod.getCompilationInfo();
+    if (gen !== this.compileGen || this.destroyed) {
+      return { ok: true };
+    }
     const errs = info.messages.filter((m) => m.type === "error");
     if (errs.length > 0) {
       return {
@@ -226,14 +264,21 @@ export class WebGpuComputeEngine {
         layout: this.computePipelineLayout,
         compute: { module: mod, entryPoint: "main" },
       });
+      if (gen !== this.compileGen || this.destroyed) {
+        return { ok: true };
+      }
       this.computePipeline = pipeline;
       return { ok: true };
     } catch (err) {
+      if (gen !== this.compileGen || this.destroyed) {
+        return { ok: true };
+      }
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   }
 
   clear() {
+    if (this.destroyed) return;
     const zeros = new Uint16Array(this.width * this.height * 4);
     const bytesPerRow = this.width * 8; // rgba16float = 8 bytes/px
     this.device.queue.writeTexture({ texture: this.texA }, zeros, { bytesPerRow }, [this.width, this.height]);
@@ -245,12 +290,26 @@ export class WebGpuComputeEngine {
    * Synchronous pipeline compilation for Stage 2 multi-kernel Forth staging.
    */
   registerPipelineSync(id: number, wgsl: string) {
-    const mod = this.device.createShaderModule({ code: wgsl });
-    const pipeline = this.device.createComputePipeline({
-      layout: this.computePipelineLayout,
-      compute: { module: mod, entryPoint: "main" },
-    });
-    this.namedPipelines.set(id, pipeline);
+    if (this.destroyed) return;
+    let pipeline: GPUComputePipeline | null = null;
+    this.device.pushErrorScope("validation");
+    try {
+      const mod = this.device.createShaderModule({ code: wgsl });
+      pipeline = this.device.createComputePipeline({
+        layout: this.computePipelineLayout,
+        compute: { module: mod, entryPoint: "main" },
+      });
+      this.namedPipelines.set(id, pipeline);
+    } finally {
+      void this.device.popErrorScope().then((err) => {
+        if (err) {
+          console.error(`WebGPU validation error registering pipeline ${id}:`, err.message);
+          if (pipeline && this.namedPipelines.get(id) === pipeline) {
+            this.namedPipelines.delete(id);
+          }
+        }
+      });
+    }
   }
 
   clearNamedPipelines() {
@@ -258,6 +317,7 @@ export class WebGpuComputeEngine {
   }
 
   dispatchNamed(id: number, params: FrameParams) {
+    if (this.destroyed) return;
     const pipeline = this.namedPipelines.get(id);
     if (!pipeline) return;
     this.uniformF32[0] = params.time;
@@ -284,11 +344,19 @@ export class WebGpuComputeEngine {
   }
 
   present() {
+    if (this.destroyed) return;
+    let targetTex: GPUTexture;
+    try {
+      targetTex = this.ctx.getCurrentTexture();
+    } catch (err) {
+      console.warn("WebGPU getCurrentTexture failed:", err);
+      return;
+    }
     const enc = this.device.createCommandEncoder();
     const rpass = enc.beginRenderPass({
       colorAttachments: [
         {
-          view: this.ctx.getCurrentTexture().createView(),
+          view: targetTex.createView(),
           loadOp: "clear",
           storeOp: "store",
           clearValue: { r: 0.05, g: 0.05, b: 0.06, a: 1 },
@@ -304,7 +372,14 @@ export class WebGpuComputeEngine {
   }
 
   renderFrame(params: FrameParams) {
-    if (!this.computePipeline) return;
+    if (this.destroyed || !this.computePipeline) return;
+    let targetTex: GPUTexture;
+    try {
+      targetTex = this.ctx.getCurrentTexture();
+    } catch (err) {
+      console.warn("WebGPU getCurrentTexture failed:", err);
+      return;
+    }
 
     this.uniformF32[0] = params.time;
     this.uniformF32[1] = params.dt;
@@ -343,7 +418,7 @@ export class WebGpuComputeEngine {
     const rpass = enc.beginRenderPass({
       colorAttachments: [
         {
-          view: this.ctx.getCurrentTexture().createView(),
+          view: targetTex.createView(),
           loadOp: "clear",
           storeOp: "store",
           clearValue: { r: 0.05, g: 0.05, b: 0.06, a: 1 },
@@ -365,15 +440,28 @@ export class WebGpuComputeEngine {
       readBuf
         .mapAsync(GPUMapMode.READ)
         .then(() => {
-          const vals = new BigUint64Array(readBuf.getMappedRange());
-          const deltaNs = Number(vals[1] - vals[0]);
-          if (deltaNs >= 0 && deltaNs < 1e9) {
-            this.lastGpuMs = deltaNs / 1e6;
+          try {
+            if (this.destroyed) return;
+            const vals = new BigUint64Array(readBuf.getMappedRange());
+            const deltaNs = Number(vals[1] - vals[0]);
+            if (deltaNs >= 0 && deltaNs < 1e9) {
+              this.lastGpuMs = deltaNs / 1e6;
+            }
+          } finally {
+            try {
+              readBuf.unmap();
+            } catch {
+              // Buffer may already be unmapped or destroyed
+            }
+            this.queryPending = false;
           }
-          readBuf.unmap();
-          this.queryPending = false;
         })
         .catch(() => {
+          try {
+            readBuf.unmap();
+          } catch {
+            // Buffer may never have mapped or may already be destroyed
+          }
           this.queryPending = false;
         });
     }

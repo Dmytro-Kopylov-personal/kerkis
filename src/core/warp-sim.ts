@@ -29,6 +29,11 @@ function asNum(v: LaneVal): number {
   return v.type === "f32" ? v.v : v.v ? 1 : 0;
 }
 
+function clampDelta(raw: number): number {
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(31, Math.trunc(raw)));
+}
+
 /**
  * Exact 32-lane lockstep CPU simulator for Warp-Forth.
  * Records every lane's top-of-stack and exact cross-lane communication arcs
@@ -246,12 +251,13 @@ export function simulateWarp32(source: string, initialInputs: number[]): WarpSim
             break;
           }
           case "SHFL-UP": {
-            const deltas = Array.from({ length: 32 }, (_, l) => Math.trunc(asNum(popLane(l))));
+            const deltas = Array.from({ length: 32 }, (_, l) => clampDelta(asNum(popLane(l))));
             const vals = Array.from({ length: 32 }, (_, l) => asNum(popLane(l)));
             for (let l = 0; l < 32; l++) {
-              const src = l >= deltas[l] ? l - deltas[l] : 0;
+              const d = deltas[l];
+              const src = l >= d ? l - d : 0;
               stacks[l].push({ type: "f32", v: vals[src] });
-              if (l >= deltas[l]) {
+              if (l >= d) {
                 arcs.push({ fromLane: src, toLane: l, value: vals[src] });
               }
             }
@@ -259,12 +265,13 @@ export function simulateWarp32(source: string, initialInputs: number[]): WarpSim
             break;
           }
           case "SHFL-DOWN": {
-            const deltas = Array.from({ length: 32 }, (_, l) => Math.trunc(asNum(popLane(l))));
+            const deltas = Array.from({ length: 32 }, (_, l) => clampDelta(asNum(popLane(l))));
             const vals = Array.from({ length: 32 }, (_, l) => asNum(popLane(l)));
             for (let l = 0; l < 32; l++) {
-              const src = Math.min(31, l + deltas[l]);
+              const d = deltas[l];
+              const src = Math.min(31, l + d);
               stacks[l].push({ type: "f32", v: vals[src] });
-              if (l + deltas[l] < 32) {
+              if (l + d < 32) {
                 arcs.push({ fromLane: src, toLane: l, value: vals[src] });
               }
             }

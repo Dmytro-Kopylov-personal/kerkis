@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ForthItcVm } from "../src/core/itc-vm.ts";
+import { DICT_START, ForthItcVm, SP_LIMIT } from "../src/core/itc-vm.ts";
 import { compileForthKernel } from "../src/core/kernel-compiler.ts";
 import { STAGE2_PRESETS } from "../src/stage2/stage2-lessons.ts";
 
@@ -202,5 +202,93 @@ describe("ForthItcVm (Stage 2 64 KB ITC VM)", () => {
 
     const hangXt = vm.findXT("HANG");
     expect(() => vm.execute(hangXt, true)).toThrow(/step limit/i);
+  });
+
+  it("handles zero-trip and negative-trip DO..LOOP without running the body", () => {
+    const vm = new ForthItcVm();
+    const res = vm.eval(`
+      : ZERO-TRIP  0 0 0 DO  I 1+ +  LOOP ;
+      : NEG-TRIP   0 0 4 DO  I 1+ +  LOOP ;
+      : FOUR-TRIP  0 4 0 DO  I +     LOOP ;
+      ZERO-TRIP
+      NEG-TRIP
+      FOUR-TRIP
+    `);
+    expect(res.ok, res.error).toBe(true);
+    // 0, 0, and 0 + 1 + 2 + 3 = 6
+    expect(vm.getDataStack()).toEqual([0, 0, 6]);
+  });
+
+  it("rejects mismatched control-flow tags without corrupting RAM", () => {
+    const vm = new ForthItcVm();
+    const beforeHere = vm.HERE;
+    const beforeLatest = vm.LATEST;
+    const res = vm.eval(`: BAD 1024 THEN ;`);
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/THEN/i);
+    expect(vm.STATE).toBe(0);
+    expect(vm.HERE).toBe(beforeHere);
+    expect(vm.LATEST).toBe(beforeLatest);
+  });
+
+  it("rejects I outside DO..LOOP and DOES> without CREATE", () => {
+    const vm = new ForthItcVm();
+    const rI = vm.eval(`99 >R I`);
+    expect(rI.ok).toBe(false);
+    expect(rI.error).toMatch(/I outside DO\.\.LOOP/i);
+
+    const vm2 = new ForthItcVm();
+    const rDoes = vm2.eval(`: BAD DOES> @ ; BAD`);
+    expect(rDoes.ok).toBe(false);
+    expect(rDoes.error).toMatch(/CREATE/i);
+  });
+
+  it("rolls back only the failing colon definition and restores SP", () => {
+    const vm = new ForthItcVm();
+    vm.eval(`77`);
+    const res = vm.eval(`: OK 1 ; : BAD NOPE`);
+    expect(res.ok).toBe(false);
+    expect(vm.findXT("OK")).toBeGreaterThan(0);
+    expect(vm.findXT("BAD")).toBe(0);
+    expect(vm.getDataStack()).toEqual([77]);
+
+    const okCall = vm.eval(`OK`);
+    expect(okCall.ok, okCall.error).toBe(true);
+    expect(vm.getDataStack()).toEqual([77, 1]);
+  });
+
+  it("parses integer literals according to BASE and rejects invalid digits", () => {
+    const vm = new ForthItcVm();
+    expect(vm.eval(`FF`).ok).toBe(false);
+
+    vm.BASE = 16;
+    const hexOk = vm.eval(`FF -10`);
+    expect(hexOk.ok, hexOk.error).toBe(true);
+    expect(vm.getDataStack()).toEqual([255, -16]);
+    expect(vm.eval(`1G`).ok).toBe(false);
+
+    vm.BASE = 2;
+    const binOk = vm.eval(`1010`);
+    expect(binOk.ok, binOk.error).toBe(true);
+    expect(vm.getDataStack()).toEqual([255, -16, 10]);
+    expect(vm.eval(`2`).ok).toBe(false);
+  });
+
+  it("returns 0 for out-of-range LSHIFT and RSHIFT counts", () => {
+    const vm = new ForthItcVm();
+    const res = vm.eval(`1 32 LSHIFT  1 -1 LSHIFT  -1 32 RSHIFT  -1 -2 RSHIFT`);
+    expect(res.ok, res.error).toBe(true);
+    expect(vm.getDataStack()).toEqual([0, 0, 0, 0]);
+  });
+
+  it("guards ALLOT against colliding with the stack zone or rewinding past LATEST", () => {
+    const vm = new ForthItcVm();
+    const tooHigh = vm.eval(`${SP_LIMIT} ALLOT`);
+    expect(tooHigh.ok).toBe(false);
+    expect(tooHigh.error).toMatch(/ALLOT/i);
+
+    const tooLow = vm.eval(`-${vm.HERE - DICT_START + 4} ALLOT`);
+    expect(tooLow.ok).toBe(false);
+    expect(tooLow.error).toMatch(/ALLOT/i);
   });
 });

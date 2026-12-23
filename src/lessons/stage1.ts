@@ -29,7 +29,7 @@ export const STAGE1_LESSONS: Lesson[] = [
     id: "parallel-stacks",
     num: "02",
     title: "Pixels as Parallel Stacks",
-    paradigm: "SIMT data-parallelism — one tiny stack program runs simultaneously across 262,144 GPU threads.",
+    paradigm: "SIMT data-parallelism — one tiny stack program runs simultaneously across 262,144 threads (512×512 on WebGPU; 128×128 on CPU fallback).",
     summary:
       "X and Y push this pixel's normalized coordinates (0.0 to 1.0). T pushes elapsed time in seconds. Click anywhere on the canvas to pin the Pixel Probe and inspect that exact pixel's stack.",
     challenge:
@@ -47,9 +47,9 @@ RGB PX!`,
     id: "stack-juggling",
     num: "03",
     title: "Stack Juggling (Zero-Cost Ops)",
-    paradigm: "Symbolic execution & SSA aliasing — DUP, SWAP, and OVER emit zero GPU instructions.",
+    paradigm: "Symbolic execution & SSA aliasing — DUP, SWAP, and OVER emit no WGSL lines.",
     summary:
-      "Without local variables, Forth uses stack combinators (DUP, SWAP, OVER, ROT) to reuse values. Scrub onto DUP or SWAP and look at the WGSL pane: they compile to 0 GPU instructions.",
+      "Without local variables, Forth uses stack combinators (DUP, SWAP, OVER, ROT) to reuse values. Scrub onto DUP or SWAP and look at the WGSL pane: they compile to no WGSL lines.",
     challenge:
       "Change 28.0 (ring frequency) or 1.4 (falloff radius), and watch the stack-depth sparkline.",
     keyWords: ["DUP", "SWAP", "OVER", "SQRT", "SAT"],
@@ -125,10 +125,10 @@ RGB PX!`,
     summary:
       "PX@ reads the previous frame at wrapped integer pixel coordinates (IX, IY). Drag across the canvas to paint hot vermilion embers and watch them drift and decay across frames with zero CPU copies.",
     challenge:
-      "Change IX 1 - to IX 2 + or tweak 0.965 (decay factor) to alter the trail length and wind direction.",
+      "Change IX 1 - to IX 2 + or tweak 0.975 (decay factor) to alter the trail length and wind direction.",
     keyWords: ["IX", "IY", "PX@", "MX", "MY", "MDOWN"],
     code: `\\ Exercise 06 — Ping-Pong Feedback Trails
-\\ Drag on the canvas to paint! PX@ reads last frame from VRAM.
+\\ Drag on the canvas to paint. PX@ reads last frame from VRAM.
 
 : BRUSH ( -- hit )
   X MX - DUP * Y MY - DUP * + SQRT
@@ -149,14 +149,14 @@ RGB PX!`,
     id: "game-of-life",
     num: "07",
     title: "Cellular Automaton: Game of Life",
-    paradigm: "Local-rule cellular computation — 262k parallel state machines running Conway's rules in Forth.",
+    paradigm: "Local-rule cellular computation — 262k parallel state machines (512×512 on WebGPU; 128×128 on CPU fallback) running Conway's rules in Forth.",
     summary:
-      "FRAME 1 < seeds a random soup via HASH on frame 0. Every subsequent frame sums 8 Moore neighbors with PX@ and computes survival/birth branchlessly. Drag on the canvas to seed live cells!",
+      "FRAME 1 < seeds a random soup via HASH on frame 0. Every subsequent frame sums 8 Moore neighbors with PX@ and computes survival/birth branchlessly. Drag on the canvas to seed live cells.",
     challenge:
       "Pause, click any cell with the Pixel Probe, and step through NEIGHBORS to watch the 8 neighbor reads accumulate.",
     keyWords: ["PX@", "HASH", "FRAME", "AND", "OR", "SELECT"],
     code: `\\ Exercise 07 — Conway's Game of Life (Ping-Pong Compute)
-\\ Drag on the canvas to paint live cells! Press Reset to re-seed.
+\\ Drag on the canvas to paint live cells. Press Reset to re-seed.
 
 : CELL ( dx dy -- alive )
   IY + SWAP IX + SWAP PX@ .R

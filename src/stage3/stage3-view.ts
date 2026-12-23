@@ -29,7 +29,7 @@ const STAGE3_GUIDE_HTML = `
       <span><strong>1. Read the 32 columns</strong> in Pane 1: each bar is one GPU thread's top-of-stack value (cyan = positive, amber = negative, vermilion = active shuffle).</span>
       <span><strong>2. Read the curved arcs:</strong> <strong>vermilion</strong> arcs flow left→right (low lane → high lane); <strong>cyan</strong> arcs flow right→left.</span>
       <span><strong>3. Compare the 2 WGSL backends:</strong> click <strong>WGSL: Subgroups / Workgroup RAM</strong> to see 1-line hardware shuffles vs. 4-line shared-memory barriers.</span>
-      <span><strong>4. Test on real silicon:</strong> click <strong>Run 65k GPU Bench</strong> to dispatch 2,048 warps on WebGPU and verify <code>✓</code> parity against the 32-lane CPU simulator!</span>
+      <span><strong>4. Test on real silicon:</strong> click <strong>Run 65k GPU Bench</strong> to dispatch 2,048 warps on WebGPU and verify <code>✓</code> parity against the 32-lane CPU simulator.</span>
     </div>
 
     <div class="ref-grid">
@@ -49,7 +49,7 @@ const STAGE3_GUIDE_HTML = `
         <div class="ref-row"><code>LANE-ID</code> <code>WARP-SIZE</code> <span>This thread's index (<code>0..31</code>) and warp width (<code>32</code>)</span></div>
         <div class="ref-row"><code>DUP</code> <code>DROP</code> <code>SWAP</code> <code>OVER</code> <code>ROT</code> <code>-ROT</code> <code>NIP</code> <span>Zero-cost compile-time stack ops</span></div>
         <div class="ref-row"><code>+</code> <code>-</code> <code>*</code> <code>/</code> <code>MIN</code> <code>MAX</code> <code>BIT-AND</code> <code>BIT-XOR</code> <span>Per-lane arithmetic &amp; bitmasks</span></div>
-        <div class="ref-row"><code>SELECT</code> <span>( false true cond -- val ) Branchless ternary — required because divergent <code>IF</code> breaks warp uniformity!</span></div>
+        <div class="ref-row"><code>SELECT</code> <span>( false true cond -- val ) Branchless ternary — required because divergent <code>IF</code> breaks warp uniformity.</span></div>
         <div class="ref-row"><code>: NAME ... ;</code> <span>Inline reusable warp combinators (like <code>STEP-XOR</code> or <code>BCAS</code>)</span></div>
       </div>
     </div>
@@ -69,6 +69,9 @@ export function createStage3View(
   let lastCompile: WarpCompileResult | null = null;
   let lastSim: WarpSimResult | null = null;
   let activeStep = 0;
+  let benchSeq = 0;
+  let compileTimer: number | null = null;
+  let copyTimer: number | null = null;
 
   let labSelect!: HTMLSelectElement;
   let backendToggle!: HTMLButtonElement;
@@ -85,6 +88,9 @@ export function createStage3View(
   let warpNarrator!: HTMLElement;
   let wgslTitle!: HTMLElement;
   let wgslBody!: HTMLElement;
+  let copyWgslBtn!: HTMLButtonElement;
+  let s3RefBtnRef: HTMLButtonElement | null = null;
+  let s3RefDrawerRef: HTMLElement | null = null;
 
   const renderWarpGrid = () => {
     if (!lastCompile || !lastCompile.ok || !lastSim || !lastSim.ok || lastCompile.trace.length === 0) {
@@ -137,17 +143,20 @@ export function createStage3View(
     const a0 = arcs[0];
     let explain = simStep?.note ?? compStep.note ?? "";
     if (compStep.opKind === "stack") {
-      explain = `${compStep.token.raw} reordered each lane's compile-time stack — 0 GPU instructions emitted!`;
+      explain = `${compStep.token.raw} reordered each lane's compile-time stack; no WGSL emitted.`;
     } else if (compStep.word === "LOAD") {
       explain = `All 32 lanes loaded their starting input from GPU buffer (Lane 0 = ${fmtVal(vals[0])}, Lane 1 = ${fmtVal(vals[1])}, …, Lane 31 = ${fmtVal(vals[31])}).`;
     } else if (compStep.word === "STORE") {
       explain = `Every lane wrote its final result to output buffer (Lane 0 = ${fmtVal(vals[0])}, Lane 15 = ${fmtVal(vals[15])}, Lane 31 = ${fmtVal(vals[31])}).`;
     } else if (compStep.word === "SHFL-XOR" && a0) {
-      explain = `Cross-lane register swap: Lane ${a0.toLane} pulled ${fmtVal(a0.value)} straight from Lane ${a0.fromLane}'s register (${arcs.length} simultaneous transfers in 1 cycle)!`;
+      explain =
+        activeBackend === "subgroups"
+          ? `Cross-lane register swap: Lane ${a0.toLane} pulled ${fmtVal(a0.value)} straight from Lane ${a0.fromLane}'s register (${arcs.length} simultaneous transfers in one subgroupShuffleXor op).`
+          : `Cross-lane swap: Lane ${a0.toLane} pulled ${fmtVal(a0.value)} from Lane ${a0.fromLane} (${arcs.length} transfers via workgroup shared memory + 2 barriers).`;
     } else if (compStep.word === "SHFL-UP" && a0) {
-      explain = `Shift-right transfer: Lane ${a0.toLane} pulled ${fmtVal(a0.value)} from lower Lane ${a0.fromLane} (lanes below delta stay clamped until masked by SELECT).`;
+      explain = `Shift-right transfer: Lane ${a0.toLane} pulled ${fmtVal(a0.value)} from lower Lane ${a0.fromLane} (lanes below delta are indeterminate on WGSL subgroups; clamped to lane 0 in the simulator/workgroup fallback until masked by SELECT).`;
     } else if (compStep.word === "SELECT") {
-      explain = `Branchless pick across all 32 lanes simultaneously — zero warp divergence! (Lane 0 = ${fmtVal(vals[0])}, Lane 31 = ${fmtVal(vals[31])}).`;
+      explain = `Branchless pick across all 32 lanes simultaneously — uniform with no branch divergence (Lane 0 = ${fmtVal(vals[0])}, Lane 31 = ${fmtVal(vals[31])}).`;
     } else if (!explain) {
       explain = `Ran ${compStep.token.raw} on all 32 lanes in lockstep (Lane 0 now = ${fmtVal(vals[0])}, Lane 31 now = ${fmtVal(vals[31])}).`;
     }
@@ -172,7 +181,7 @@ export function createStage3View(
 
     warpViz.innerHTML = `
       <svg class="warp-arcs-svg" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">
-        ${arcPaths || `<text x="${svgW / 2}" y="${svgH / 2}" text-anchor="middle" fill="#656c78" font-size="12" font-family="monospace">Scrub onto a SHFL-XOR / SHFL-UP / W-SUM step to see cross-lane register arcs</text>`}
+        ${arcPaths || `<text x="${svgW / 2}" y="${svgH / 2}" text-anchor="middle" fill="#656c78" font-size="12" font-family="monospace">Scrub onto a SHFL-XOR / SHFL-UP / SHFL-DOWN / W-SUM / W-SCAN step to see cross-lane register arcs</text>`}
       </svg>
       <div class="lanes-grid">${barsHtml}</div>
     `;
@@ -196,7 +205,19 @@ export function createStage3View(
       .join("");
   };
 
+  const resetBenchStatus = () => {
+    benchSeq++;
+    if (!gpuWarp) {
+      benchBtn.disabled = true;
+      benchOut.textContent = "WebGPU unavailable (CPU 32-lane sim active)";
+    } else {
+      benchBtn.disabled = false;
+      benchOut.textContent = "Ready (not benchmarked)";
+    }
+  };
+
   const recompile = (source: string) => {
+    resetBenchStatus();
     const comp = compileWarpForth(source);
     if (!comp.ok) {
       errorBanner.textContent = `${comp.error?.message ?? "Compile error"}${comp.error?.hint ? ` — ${comp.error.hint}` : ""}`;
@@ -220,7 +241,7 @@ export function createStage3View(
       )
       .join("");
 
-    // Default to first warp collective step so the butterfly arcs are immediately visible!
+    // Default to first warp collective step so the butterfly arcs are immediately visible.
     const firstWarpIdx = comp.trace.findIndex((s) => s.opKind === "warp");
     activeStep = firstWarpIdx >= 0 ? firstWarpIdx : comp.trace.length - 1;
     renderWarpGrid();
@@ -229,10 +250,16 @@ export function createStage3View(
   const runGpuBench = async () => {
     if (!lastCompile || !lastCompile.ok || !lastSim || !lastSim.ok) return;
     if (!gpuWarp) {
+      benchBtn.disabled = true;
       benchOut.textContent = "WebGPU unavailable (CPU 32-lane sim active)";
       return;
     }
     if (benchBtn.disabled) return;
+    const seq = ++benchSeq;
+    const expected = [...lastSim.outputs];
+    const wgslWorkgroup = lastCompile.wgslWorkgroup!;
+    const wgslSubgroups = lastCompile.wgslSubgroups!;
+    const inputsSnapshot = [...currentInputs];
     benchBtn.disabled = true;
     benchOut.textContent = "Running 65,536-lane GPU dispatch...";
 
@@ -240,20 +267,26 @@ export function createStage3View(
       const maxDiff = (arr: number[]) => {
         let m = 0;
         for (let i = 0; i < 32; i++) {
-          m = Math.max(m, Math.abs((arr[i] ?? 0) - (lastSim!.outputs[i] ?? 0)));
+          const diff = Math.abs((arr[i] ?? 0) - (expected[i] ?? 0));
+          if (!Number.isFinite(diff)) return NaN;
+          m = Math.max(m, diff);
         }
         return m;
       };
+      const fmtParity = (err: number) =>
+        !Number.isFinite(err) ? "Δ=NaN" : err < 1e-3 ? "✓" : `Δ=${err.toFixed(2)}`;
 
-      const wgRes = await gpuWarp.runBenchmark(lastCompile.wgslWorkgroup!, "workgroup", currentInputs);
+      const wgRes = await gpuWarp.runBenchmark(wgslWorkgroup, "workgroup", inputsSnapshot);
+      if (seq !== benchSeq) return;
+
       let sgText = "Subgroups: N/A on browser";
       if (gpuWarp.hasSubgroups) {
-        const sgRes = await gpuWarp.runBenchmark(lastCompile.wgslSubgroups!, "subgroups", currentInputs);
+        const sgRes = await gpuWarp.runBenchmark(wgslSubgroups, "subgroups", inputsSnapshot);
+        if (seq !== benchSeq) return;
         if (sgRes.ok) {
           const sgErr = maxDiff(sgRes.firstWarpOutput);
-          const sgParity = sgErr < 1e-3 ? "✓" : `Δ=${sgErr.toFixed(2)}`;
           const t = sgRes.gpuUs !== null ? `${sgRes.gpuUs.toFixed(0)} µs` : `${sgRes.wallMs.toFixed(2)} ms`;
-          sgText = `Subgroups ${sgParity}: ${t}`;
+          sgText = `Subgroups ${fmtParity(sgErr)}: ${t}`;
         } else {
           sgText = `Subgroups err: ${sgRes.error}`;
         }
@@ -265,15 +298,20 @@ export function createStage3View(
       }
 
       const wgErr = maxDiff(wgRes.firstWarpOutput);
-      const wgParity = wgErr < 1e-3 ? "✓" : `Δ=${wgErr.toFixed(2)}`;
       const wgTime = wgRes.gpuUs !== null ? `${wgRes.gpuUs.toFixed(0)} µs` : `${wgRes.wallMs.toFixed(2)} ms`;
-      benchOut.textContent = `Workgroup ${wgParity}: ${wgTime} · ${sgText}`;
+      benchOut.textContent = `Workgroup ${fmtParity(wgErr)}: ${wgTime} · ${sgText}`;
     } finally {
-      benchBtn.disabled = false;
+      if (seq === benchSeq && gpuWarp) {
+        benchBtn.disabled = false;
+      }
     }
   };
 
   const loadLab = (id: string) => {
+    if (compileTimer !== null) {
+      window.clearTimeout(compileTimer);
+      compileTimer = null;
+    }
     const lab = STAGE3_LABS.find((l) => l.id === id) ?? STAGE3_LABS[0];
     activeLabId = lab.id;
     labSelect.value = lab.id;
@@ -296,7 +334,7 @@ export function createStage3View(
     `;
 
     container.innerHTML = `
-      <div id="s3RefDrawer" class="ref-drawer" hidden>${STAGE3_GUIDE_HTML}</div>
+      <div id="s3RefDrawer" class="ref-drawer" role="dialog" aria-modal="true" aria-label="Stage 3 Guide and Word Reference" hidden>${STAGE3_GUIDE_HTML}</div>
 
       <section class="lesson-bar">
         <div class="lesson-meta">
@@ -307,7 +345,7 @@ export function createStage3View(
           </div>
           <div id="s3Summary" class="lesson-desc"></div>
         </div>
-        <div class="lesson-challenge">Click any SHFL-XOR / SHFL-UP pill to inspect butterfly arcs!</div>
+        <div class="lesson-challenge">Click any SHFL-XOR / SHFL-UP pill to inspect butterfly arcs.</div>
       </section>
 
       <div class="s3-grid">
@@ -323,11 +361,11 @@ export function createStage3View(
         <section class="pane">
           <div class="pane-head">
             <span>2 · Warp-Forth Editor &amp; Step Scrubber</span>
-            <div class="pane-head-right"><span>Try putting SHFL-XOR inside IF to test the uniformity guard!</span></div>
+            <div class="pane-head-right"><span>Warp-Forth rejects IF / ELSE / THEN to keep all 32 lanes in lockstep.</span></div>
           </div>
           <div class="editor-wrap">
             <textarea id="s3Editor" class="code-input" spellcheck="false"></textarea>
-            <div id="s3ErrorBanner" class="error-banner"></div>
+            <div id="s3ErrorBanner" class="error-banner" role="alert"></div>
             <div class="scrubber-bar">
               <div class="scrubber-controls">
                 <button id="s3PrevBtn" class="btn">←</button>
@@ -343,7 +381,7 @@ export function createStage3View(
         <section class="pane">
           <div class="pane-head">
             <span>3 · Dual-Backend WGSL Output</span>
-            <div class="pane-head-right"><span id="s3WgslTitle"></span></div>
+            <div class="pane-head-right"><span id="s3WgslTitle"></span><button id="s3CopyWgslBtn" class="btn copy-btn" type="button" title="Copy active WGSL">Copy WGSL</button></div>
           </div>
           <div class="pane-sub">Toggle <strong>WGSL: Subgroups / Workgroup RAM</strong> above to compare 1-line register shuffles against shared-memory barriers.</div>
           <div id="s3WgslBody" class="wgsl-body"></div>
@@ -369,6 +407,9 @@ export function createStage3View(
     tokenStrip = container.querySelector("#s3TokenStrip")!;
     wgslTitle = container.querySelector("#s3WgslTitle")!;
     wgslBody = container.querySelector("#s3WgslBody")!;
+    copyWgslBtn = container.querySelector("#s3CopyWgslBtn")!;
+    s3RefBtnRef = s3RefBtn;
+    s3RefDrawerRef = s3RefDrawer;
 
     for (const lab of STAGE3_LABS) {
       const opt = document.createElement("option");
@@ -381,15 +422,40 @@ export function createStage3View(
     if (gpuWarp && !gpuWarp.hasSubgroups) {
       activeBackend = "workgroup";
       backendToggle.textContent = "WGSL: Workgroup RAM";
-      benchOut.textContent = "WebGPU ready (workgroup fallback)";
+      benchBtn.title = "Dispatch 65,536 lanes on WebGPU (workgroup fallback) and verify CPU parity";
     } else if (gpuWarp?.hasSubgroups) {
-      benchOut.textContent = "WebGPU + Subgroups ready";
+      benchBtn.title = "Dispatch 65,536 lanes on WebGPU (subgroups + workgroup) and verify CPU parity";
     } else {
-      benchOut.textContent = "CPU 32-lane sim (WebGPU unavailable)";
+      benchBtn.disabled = true;
+      benchBtn.title = "WebGPU unavailable in this browser";
     }
 
     labSelect.addEventListener("change", () => loadLab(labSelect.value));
-    codeEditor.addEventListener("input", () => recompile(codeEditor.value));
+    codeEditor.addEventListener("input", () => {
+      if (compileTimer !== null) window.clearTimeout(compileTimer);
+      compileTimer = window.setTimeout(() => {
+        compileTimer = null;
+        recompile(codeEditor.value);
+      }, 120);
+    });
+    copyWgslBtn.addEventListener("click", async () => {
+      const text =
+        activeBackend === "subgroups"
+          ? (lastCompile?.wgslSubgroups ?? "")
+          : (lastCompile?.wgslWorkgroup ?? "");
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyWgslBtn.textContent = "Copied";
+      } catch {
+        copyWgslBtn.textContent = "Copy failed";
+      }
+      if (copyTimer !== null) window.clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
+        copyWgslBtn.textContent = "Copy WGSL";
+        copyTimer = null;
+      }, 1500);
+    });
     backendToggle.addEventListener("click", () => {
       activeBackend = activeBackend === "subgroups" ? "workgroup" : "subgroups";
       backendToggle.textContent =
@@ -405,6 +471,9 @@ export function createStage3View(
     };
     s3RefBtn.addEventListener("click", () => toggleRef());
     s3CloseRefBtn.addEventListener("click", () => toggleRef(false));
+    s3RefDrawer.addEventListener("click", (e) => {
+      if (e.target === s3RefDrawer) toggleRef(false);
+    });
 
     const setStep = (idx: number) => {
       activeStep = idx;
@@ -422,6 +491,13 @@ export function createStage3View(
       if (!visible) return;
       if (e.key === "Escape" && !s3RefDrawer.hidden) {
         toggleRef(false);
+        return;
+      }
+      if (
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
         return;
       }
       if (e.altKey && e.key === "ArrowLeft") {
@@ -442,6 +518,10 @@ export function createStage3View(
       visible = active;
       container.hidden = !active;
       toolbarContainer.hidden = !active;
+      if (!active && s3RefDrawerRef) {
+        s3RefDrawerRef.hidden = true;
+        s3RefBtnRef?.classList.remove("primary");
+      }
     },
     async loadLab(labId: string) {
       if (!mounted) await mount();

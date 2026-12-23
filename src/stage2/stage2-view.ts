@@ -1,4 +1,4 @@
-import { CpuFallbackEngine, parseForProbe } from "../core/cpu-probe.ts";
+import { CpuFallbackEngine } from "../core/cpu-probe.ts";
 import { escapeHtml as esc } from "../core/html.ts";
 import {
   DICT_START,
@@ -31,16 +31,16 @@ const STAGE2_GUIDE_HTML = `
     <div class="ref-head">
       <div>
         <strong>Stage 2 · LINT-64 (64 KB ITC Forth Computer) Guide &amp; Word Reference</strong>
-        <span class="ref-sub">The entire LINT-64 machine lives inside one flat <code>new ArrayBuffer(65536)</code> — 4 registers, 2 stacks, zero JS objects, zero GC.</span>
+        <span class="ref-sub">The LINT-64 dictionary, stacks, and sysvars live inside one flat <code>new ArrayBuffer(65536)</code> (the host VM wrapper, snapshots, and I/O log live in JS).</span>
       </div>
       <button id="s2CloseRefBtn" class="btn">Close (Esc)</button>
     </div>
 
     <div class="ref-howto">
-      <span><strong>1. Pick a preset</strong> above or edit code in Pane 1 and hit <strong>Boot &amp; Run</strong>.</span>
+      <span><strong>1. Pick a preset</strong> above or edit code in Pane 1 and click <strong>Boot &amp; Run</strong> (or press <code>⌘/Ctrl+Enter</code>).</span>
       <span><strong>2. Poke the live REPL</strong> at the bottom of Pane 1 (or click a quick chip like <code>HERE .</code> or <code>WORDS</code>).</span>
       <span><strong>3. Click any word</strong> in Pane 3's Dictionary to decode its exact 32-bit cells inside RAM in Pane 4.</span>
-      <span><strong>4. Time-travel RAM:</strong> click any earlier <code>#snapshot</code> pill in Pane 3 to restore all 64 KB byte-for-byte via <code>ram.slice()</code>.</span>
+      <span><strong>4. Time-travel RAM:</strong> click any earlier <code>#snapshot</code> pill in Pane 3 to restore a 64 KB RAM snapshot (copied via <code>ram.slice()</code>, restored via <code>u8.set()</code>).</span>
     </div>
 
     <div class="ref-grid">
@@ -48,7 +48,7 @@ const STAGE2_GUIDE_HTML = `
         <div class="ref-group-title">3 Codeword Types (Pane 3 &amp; 4)</div>
         <div class="ref-row"><code>PRIM</code> <span>Codeword &lt; 0: jumps straight into a built-in JS primitive function.</span></div>
         <div class="ref-row"><code>DOCOL</code> <span>Codeword = 0: colon word (<code>: NAME ... ;</code>). Steps through XT addresses until <code>EXIT</code>.</span></div>
-        <div class="ref-row"><code>DODOES</code> <span>Codeword &gt; 0: created by <code>CREATE ... DOES&gt;</code>. Pushes its data address, then runs the shared <code>DOES&gt;</code> body!</span></div>
+        <div class="ref-row"><code>DODOES</code> <span>Codeword &gt; 0: created by <code>CREATE ... DOES&gt;</code>. Pushes its data address, then runs the shared <code>DOES&gt;</code> body.</span></div>
         <div class="ref-row"><code>IMM</code> <span>Runs <em>during compilation</em> (used to backpatch jump offsets for <code>IF</code>/<code>ELSE</code>/<code>THEN</code>/<code>DO</code>/<code>LOOP</code>).</span></div>
       </div>
 
@@ -57,9 +57,9 @@ const STAGE2_GUIDE_HTML = `
         <div class="ref-row"><code>: NAME ... ;</code> <span>Compile a new colon word into RAM at <code>HERE</code></span></div>
         <div class="ref-row"><code>CREATE</code> <code>,</code> <code>ALLOT</code> <span>Lay down a header &amp; allocate raw 32-bit cells/bytes</span></div>
         <div class="ref-row"><code>DOES&gt;</code> <span>Attach shared runtime behavior to a <code>CREATE</code> defining word</span></div>
-        <div class="ref-row"><code>VARIABLE</code> <code>CONSTANT</code> <code>ARRAY</code> <span>Bootstrapped in Forth inside <code>prelude.fs</code>!</span></div>
+        <div class="ref-row"><code>VARIABLE</code> <code>CONSTANT</code> <code>ARRAY</code> <span>Bootstrapped in Forth inside <code>prelude.fs</code>.</span></div>
         <div class="ref-row"><code>@</code> <code>!</code> <code>C@</code> <code>C!</code> <span>Read/write 32-bit cell or 8-bit byte at RAM address</span></div>
-        <div class="ref-row"><code>HERE</code> <code>LATEST</code> <code>STATE</code> <span>Inspect VM's own pointers in <code>0x0000..0x000C</code></span></div>
+        <div class="ref-row"><code>HERE</code> <code>LATEST</code> <code>STATE</code> <span>Sysvars at <code>0x0000..0x000F</code> (4 cells including <code>BASE</code>); <code>HERE</code> returns a value, <code>LATEST</code>/<code>STATE</code> return addresses</span></div>
       </div>
 
       <div class="ref-group">
@@ -120,10 +120,17 @@ export function createStage2View(
   let simTime = 0;
   let frameCount = 0;
   let lastNow = performance.now();
+  let rafId: number | null = null;
   let mouseX = 0.5;
   let mouseY = 0.5;
   let mouseDown = false;
   let selectedDictAddr = 0;
+  let lastBootedCode = "";
+  let lastBootStatusText = "Ready";
+  let lastBootStatusColor = "";
+  const replHistory: string[] = [];
+  let replHistIdx = 0;
+  let replDraft = "";
 
   // DOM refs
   let presetSelect!: HTMLSelectElement;
@@ -138,8 +145,28 @@ export function createStage2View(
   let ramBar!: HTMLElement;
   let snapList!: HTMLElement;
   let dictList!: HTMLElement;
+  let dictCount!: HTMLElement;
   let wordDetail!: HTMLElement;
   let stageStatus!: HTMLElement;
+  let s2RefBtnRef: HTMLButtonElement | null = null;
+  let s2RefDrawerRef: HTMLElement | null = null;
+  let syncLoopRef: (() => void) | null = null;
+
+  const setStatus = (text: string, color: string, persist = true) => {
+    stageStatus.textContent = text;
+    stageStatus.style.color = color;
+    if (persist) {
+      lastBootStatusText = text;
+      lastBootStatusColor = color;
+    }
+  };
+
+  const syncPlayButton = () => {
+    if (!playBtn) return;
+    playBtn.disabled = !hasFrameWord;
+    playBtn.textContent = running ? "Pause GPU" : "Run GPU";
+    playBtn.classList.toggle("primary", hasFrameWord && running);
+  };
 
   const setupVm = () => {
     fields = new Map();
@@ -174,7 +201,7 @@ export function createStage2View(
         }
         const id = nextKernelId++;
         kernels.set(id, { id, name, source: forthBody, wgsl: comp.wgsl });
-        // Compile synchronously so immediate DISPATCH during eval() works on frame 0!
+        // Compile synchronously so immediate DISPATCH during eval() works on frame 0.
         gpuInstance?.registerPipelineSync(id, comp.wgsl);
         return id;
       },
@@ -235,7 +262,7 @@ export function createStage2View(
     const spPct = Math.max(2, (spBytes / 4096) * 12);
     const rpPct = Math.max(2, (rpBytes / 4096) * 10);
     ramBar.innerHTML = `
-      <div class="ram-seg ram-sys" style="width:6%" title="0x0000..0x00FF: System Variables (HERE, LATEST, STATE)">SYS</div>
+      <div class="ram-seg ram-sys" style="width:6%" title="0x0000..0x00FF: System area (sysvars at 0x0000..0x000F: HERE, LATEST, STATE, BASE)">SYS</div>
       <div class="ram-seg ram-dict" style="width:${dictPct.toFixed(1)}%" title="0x0100..${hex4(vm.HERE)}: Dictionary (${dictBytes} bytes)">DICT (${dictBytes}B)</div>
       <div class="ram-seg ram-free" style="flex:1" title="${hex4(vm.HERE)}..${hex4(vm.SP)}: Free RAM">FREE (${vm.SP - vm.HERE} B)</div>
       <div class="ram-seg ram-sp" style="width:${spPct.toFixed(1)}%" title="Data Stack (${ds.length} cells)">SP</div>
@@ -247,7 +274,7 @@ export function createStage2View(
     snapList.innerHTML = snaps
       .map(
         (s) =>
-          `<button class="tok-pill" data-snap="${s.id}" title="Restore all 64 KB RAM to snapshot #${s.id}">#${s.id} ${esc(s.label)}</button>`,
+          `<button class="tok-pill" data-snap="${s.id}" title="Restore 64 KB RAM via u8.set() to snapshot #${s.id}">#${s.id} ${esc(s.label)}</button>`,
       )
       .join("");
 
@@ -256,8 +283,8 @@ export function createStage2View(
     if (selectedDictAddr === 0 && entries.length > 0) {
       selectedDictAddr = entries[0].headerAddr;
     }
+    dictCount.textContent = `${entries.length} words · click to inspect bytes`;
     dictList.innerHTML = entries
-      .slice(0, 60)
       .map(
         (e) =>
           `<button class="dict-row ${e.headerAddr === selectedDictAddr ? "active" : ""}" data-hdr="${e.headerAddr}">
@@ -301,7 +328,7 @@ export function createStage2View(
             ? "Codeword < 0: inner interpreter dispatches directly to a built-in JS primitive."
             : entry.kind === "DOCOL"
               ? "Codeword = 0 (DOCOL): inner interpreter pushes IP to return stack and threads through the XT cells below until EXIT."
-              : `Codeword = ${hex4(entry.codeword)} (DODOES): pushes parameter address ${hex4(entry.paramStart)} onto data stack, then jumps to DOES> runtime code!`
+              : `Codeword = ${hex4(entry.codeword)} (DODOES): pushes parameter address ${hex4(entry.paramStart)} onto data stack, then jumps to DOES> runtime code.`
         }
       </div>
       <div class="hex-grid">${cellsHtml}</div>
@@ -322,24 +349,24 @@ export function createStage2View(
 
   const runScript = async (code: string) => {
     setupVm();
+    lastBootedCode = code;
     replOutput.innerHTML = "";
     const res = vm!.eval(code, true);
     if (!res.ok) {
       appendLog(`Error: ${res.error}`, true);
-      stageStatus.textContent = "VM Error";
-      stageStatus.style.color = "var(--err)";
+      setStatus("VM Error", "var(--err)");
     } else {
       if (res.output.trim()) appendLog(res.output.trim());
       appendLog(`ok (${res.stepsExecuted} NEXT steps, HERE=${hex4(vm!.HERE)})`);
-      stageStatus.textContent = `OK · ${vm!.HERE - DICT_START} B in RAM`;
-      stageStatus.style.color = "var(--ok)";
+      setStatus(`OK · ${vm!.HERE - DICT_START} B in RAM`, "var(--ok)");
     }
 
     hasFrameWord = vm!.findXT("FRAME") !== 0;
-    if (hasFrameWord && kernels.size > 0 && cpuInstance) {
-      const k = kernels.values().next().value;
-      if (k) parseForProbe(k.source);
+    if (hasFrameWord) {
+      running = true;
     }
+    syncPlayButton();
+    syncLoopRef?.();
 
     selectedDictAddr = vm!.LATEST;
     renderVmState();
@@ -366,7 +393,7 @@ export function createStage2View(
     `;
 
     container.innerHTML = `
-      <div id="s2RefDrawer" class="ref-drawer" hidden>${STAGE2_GUIDE_HTML}</div>
+      <div id="s2RefDrawer" class="ref-drawer" role="dialog" aria-modal="true" aria-label="Stage 2 Guide and Word Reference" hidden>${STAGE2_GUIDE_HTML}</div>
 
       <section class="lesson-bar">
         <div class="lesson-meta">
@@ -390,9 +417,9 @@ export function createStage2View(
         <section class="pane">
           <div class="pane-head">
             <span>1 · Host Forth Script &amp; Live REPL</span>
-            <div class="pane-head-right"><span>Real 64 KB ArrayBuffer VM</span></div>
+            <div class="pane-head-right"><span>64 KB ArrayBuffer + JS host wrapper</span></div>
           </div>
-          <div class="pane-sub">Edit Forth above &amp; click <strong>Boot &amp; Run</strong>, or click a quick chip / type live commands in <code>ok&gt;</code> below.</div>
+          <div class="pane-sub">Edit Forth below and click <strong>Boot &amp; Run</strong> (<code>⌘/Ctrl+Enter</code>), or click a quick chip / type live commands in <code>ok&gt;</code>.</div>
           <div class="editor-wrap">
             <textarea id="s2Editor" class="code-input" spellcheck="false"></textarea>
             <div id="s2ReplOut" class="repl-out"></div>
@@ -426,9 +453,9 @@ export function createStage2View(
         <section class="pane">
           <div class="pane-head">
             <span>3 · Physical RAM Dictionary &amp; Time-Travel Snapshots</span>
-            <div class="pane-head-right"><span>Click any word to inspect its bytes</span></div>
+            <div class="pane-head-right"><span id="s2DictCount">Click any word to inspect its bytes</span></div>
           </div>
-          <div class="pane-sub">Every snapshot copies all 64 KB via <code>ram.slice()</code>. Click an earlier snapshot to rewind memory!</div>
+          <div class="pane-sub">Snapshots copy the 64 KB RAM via <code>ram.slice()</code> and restore it via <code>u8.set()</code>. Click an earlier snapshot to rewind.</div>
           <div class="s2-snap-bar" id="s2SnapList"></div>
           <div id="s2DictList" class="dict-list"></div>
         </section>
@@ -460,9 +487,12 @@ export function createStage2View(
     replInput = container.querySelector("#s2ReplIn")!;
     snapList = container.querySelector("#s2SnapList")!;
     dictList = container.querySelector("#s2DictList")!;
+    dictCount = container.querySelector("#s2DictCount")!;
     wordDetail = container.querySelector("#s2WordDetail")!;
     activeCanvas = container.querySelector("#s2Canvas")!;
     const canvasFrame = container.querySelector("#s2CanvasFrame") as HTMLElement;
+    s2RefBtnRef = s2RefBtn;
+    s2RefDrawerRef = s2RefDrawer;
 
     for (const p of STAGE2_PRESETS) {
       const opt = document.createElement("option");
@@ -477,10 +507,24 @@ export function createStage2View(
     presetSelect.addEventListener("change", () => void loadPreset(presetSelect.value));
     runScriptBtn.addEventListener("click", () => void runScript(scriptEditor.value));
     resetVmBtn.addEventListener("click", () => void loadPreset(presetSelect.value));
+    scriptEditor.addEventListener("input", () => {
+      if (scriptEditor.value !== lastBootedCode) {
+        setStatus("Modified · ⌘/Ctrl+Enter to boot", "var(--amber)", false);
+      } else {
+        setStatus(lastBootStatusText, lastBootStatusColor, false);
+      }
+    });
+    scriptEditor.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        void runScript(scriptEditor.value);
+      }
+    });
     playBtn.addEventListener("click", () => {
+      if (!hasFrameWord) return;
       running = !running;
-      playBtn.textContent = running ? "Pause GPU" : "Run GPU";
-      playBtn.classList.toggle("primary", running);
+      syncPlayButton();
+      syncLoopRef?.();
     });
 
     const toggleRef = (open?: boolean) => {
@@ -490,8 +534,14 @@ export function createStage2View(
     };
     s2RefBtn.addEventListener("click", () => toggleRef());
     s2CloseRefBtn.addEventListener("click", () => toggleRef(false));
+    s2RefDrawer.addEventListener("click", (e) => {
+      if (e.target === s2RefDrawer) toggleRef(false);
+    });
     window.addEventListener("keydown", (e) => {
       if (visible && e.key === "Escape" && !s2RefDrawer.hidden) toggleRef(false);
+    });
+    window.addEventListener("blur", () => {
+      mouseDown = false;
     });
 
     const execReplLine = (line: string) => {
@@ -504,6 +554,8 @@ export function createStage2View(
         appendLog(res.output.trim() ? `${res.output.trim()}  ok` : "ok");
       }
       hasFrameWord = vm.findXT("FRAME") !== 0;
+      syncPlayButton();
+      syncLoopRef?.();
       selectedDictAddr = vm.LATEST;
       renderVmState();
     };
@@ -513,9 +565,33 @@ export function createStage2View(
     });
 
     replInput.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") {
+        if (replHistory.length === 0) return;
+        e.preventDefault();
+        if (replHistIdx === replHistory.length) {
+          replDraft = replInput.value;
+        }
+        if (replHistIdx > 0) {
+          replHistIdx--;
+        }
+        replInput.value = replHistory[replHistIdx];
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        if (replHistIdx === replHistory.length) return;
+        e.preventDefault();
+        replHistIdx++;
+        replInput.value = replHistIdx === replHistory.length ? replDraft : replHistory[replHistIdx];
+        return;
+      }
       if (e.key !== "Enter") return;
       const line = replInput.value.trim();
       if (!line) return;
+      if (replHistory[replHistory.length - 1] !== line) {
+        replHistory.push(line);
+      }
+      replHistIdx = replHistory.length;
+      replDraft = "";
       replInput.value = "";
       execReplLine(line);
     });
@@ -534,7 +610,18 @@ export function createStage2View(
         const id = Number(btn.dataset.snap);
         if (vm.restoreSnapshot(id)) {
           hasFrameWord = vm.findXT("FRAME") !== 0;
-          appendLog(`⏪ Rewound 64 KB RAM to snapshot #${id} (HERE=${hex4(vm.HERE)})`);
+          if (!hasFrameWord) {
+            gpuInstance?.clear();
+            gpuInstance?.present();
+            cpuInstance?.clear();
+            cpuInstance?.present();
+            setStatus(`Rewound #${id} · no : FRAME`, "var(--ink-dim)");
+          } else {
+            setStatus(`Rewound #${id} · ${vm.HERE - DICT_START} B in RAM`, "var(--ok)");
+          }
+          syncPlayButton();
+          syncLoopRef?.();
+          appendLog(`Rewound 64 KB RAM to snapshot #${id} (HERE=${hex4(vm.HERE)})`);
           selectedDictAddr = vm.LATEST;
           renderVmState();
         }
@@ -556,26 +643,44 @@ export function createStage2View(
     canvasFrame.addEventListener("pointercancel", () => (mouseDown = false));
 
     const tick = (now: number) => {
+      rafId = null;
+      if (!visible || !running || !vm || !hasFrameWord || document.hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
-      if (visible && running && vm && hasFrameWord) {
-        simTime += dt;
-        const xtFrame = vm.findXT("FRAME");
-        if (xtFrame !== 0) {
-          try {
-            vm.execute(xtFrame, true);
-            frameCount++;
-          } catch (err) {
-            hasFrameWord = false;
-            appendLog(`FRAME runtime error: ${err instanceof Error ? err.message : String(err)}`, true);
-          }
+      simTime += dt;
+      const xtFrame = vm.findXT("FRAME");
+      if (xtFrame !== 0) {
+        try {
+          vm.execute(xtFrame, true);
+          frameCount++;
+        } catch (err) {
+          hasFrameWord = false;
+          setStatus("FRAME error", "var(--err)");
+          syncPlayButton();
+          appendLog(`FRAME runtime error: ${err instanceof Error ? err.message : String(err)}`, true);
+          return;
         }
       }
-      requestAnimationFrame(tick);
+      if (visible && running && vm && hasFrameWord && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
-    await loadPreset(STAGE2_PRESETS[2].id); // Open straight on Staged 4-Pass GPU Heat Diffusion!
-    requestAnimationFrame(tick);
+    const syncLoop = () => {
+      const shouldRun = visible && running && hasFrameWord && !document.hidden;
+      if (shouldRun && rafId === null) {
+        lastNow = performance.now();
+        rafId = requestAnimationFrame(tick);
+      } else if (!shouldRun && rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+    syncLoopRef = syncLoop;
+    document.addEventListener("visibilitychange", syncLoop);
+
+    await loadPreset(STAGE2_PRESETS[2].id); // Open straight on Staged 4-Pass GPU Heat Diffusion
+    syncLoop();
   };
 
   return {
@@ -584,6 +689,11 @@ export function createStage2View(
       visible = active;
       container.hidden = !active;
       toolbarContainer.hidden = !active;
+      if (!active && s2RefDrawerRef) {
+        s2RefDrawerRef.hidden = true;
+        s2RefBtnRef?.classList.remove("primary");
+      }
+      syncLoopRef?.();
     },
     async loadPreset(presetId: string) {
       if (!mounted) await mount();

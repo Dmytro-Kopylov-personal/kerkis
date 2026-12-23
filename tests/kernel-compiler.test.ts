@@ -129,4 +129,63 @@ describe("compileForthKernel", () => {
     expect(feedbackKernel.usedPingPong).toBe(true);
     expect(feedbackKernel.wgsl).toContain("kerkis_px_load");
   });
+
+  it("rejects unbalanced return stack changes inside IF and DO..LOOP", () => {
+    const inIf = compileForthKernel(`
+      X 0.5 > IF 1.0 >R ELSE 2.0 THEN PX!
+    `);
+    expect(inIf.ok).toBe(false);
+    expect(inIf.error?.message).toMatch(/return stack/i);
+
+    const inIfNoElse = compileForthKernel(`
+      X 0.5 > IF 1.0 >R THEN 0 0 0 RGB PX!
+    `);
+    expect(inIfNoElse.ok).toBe(false);
+    expect(inIfNoElse.error?.message).toMatch(/return stack/i);
+
+    const inLoop = compileForthKernel(`
+      4 0 DO 1.0 >R LOOP 0 0 0 RGB PX!
+    `);
+    expect(inLoop.ok).toBe(false);
+    expect(inLoop.error?.message).toMatch(/return stack/i);
+  });
+
+  it("rejects relational comparisons on bool operands while allowing = and !=", () => {
+    const lt = compileForthKernel(`TRUE FALSE < 0.0 1.0 ROT SELECT DUP DUP RGB PX!`);
+    expect(lt.ok).toBe(false);
+    expect(lt.error?.message).toMatch(/bool/i);
+
+    const eq = compileForthKernel(`TRUE FALSE = 0.0 1.0 ROT SELECT DUP DUP RGB PX!`);
+    expect(eq.ok, eq.error?.message).toBe(true);
+  });
+
+  it("validates SMOOTHSTEP edge types against x type", () => {
+    const e1Mismatch = compileForthKernel(`0.0 1.0 0.5 VEC2 0.2 0.3 0.8 VEC3 SMOOTHSTEP .X 0 0 RGB PX!`);
+    expect(e1Mismatch.ok).toBe(false);
+    expect(e1Mismatch.error?.message).toMatch(/SMOOTHSTEP/i);
+
+    const e0Mismatch = compileForthKernel(`0.0 1.0 VEC2 1.0 0.2 0.3 0.8 VEC3 SMOOTHSTEP .X 0 0 RGB PX!`);
+    expect(e0Mismatch.ok).toBe(false);
+    expect(e0Mismatch.error?.message).toMatch(/SMOOTHSTEP/i);
+
+    const badScalar = compileForthKernel(`0i 1.0 0.5 SMOOTHSTEP DUP DUP RGB PX!`);
+    expect(badScalar.ok).toBe(false);
+    expect(badScalar.error?.message).toMatch(/SMOOTHSTEP/i);
+
+    const validBroadcast = compileForthKernel(`0.0 1.0 0.5 VEC2 0.2 0.8 VEC2 SMOOTHSTEP .X 0 0 RGB PX!`);
+    expect(validBroadcast.ok, validBroadcast.error?.message).toBe(true);
+  });
+
+  it("rejects non-finite and out-of-range numeric literals cleanly", () => {
+    expect(compileForthKernel(`1e500 DUP DUP RGB PX!`).ok).toBe(false);
+    expect(compileForthKernel(`99999999999i DROP 0 0 0 RGB PX!`).ok).toBe(false);
+    expect(compileForthKernel(`99999999999u DROP 0 0 0 RGB PX!`).ok).toBe(false);
+  });
+
+  it("uses calm stack-combinator notes without double-prefixing", () => {
+    const res = compileForthKernel(`0.2 0.4 0.6 DUP DROP RGB PX!`);
+    expect(res.ok).toBe(true);
+    const dupStep = res.trace.find((s) => s.word === "DUP");
+    expect(dupStep?.note).toBe("Compile-time stack alias (no WGSL emitted)");
+  });
 });

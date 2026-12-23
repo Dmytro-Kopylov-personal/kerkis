@@ -97,7 +97,7 @@ const WORD_REFERENCE_HTML = `
       <div class="ref-group">
         <div class="ref-group-title">Inputs (Per-Pixel &amp; Global)</div>
         <div class="ref-row"><code>X</code> <code>Y</code> <span>( -- f32 ) Normalized 0..1 pixel coords</span></div>
-        <div class="ref-row"><code>IX</code> <code>IY</code> <span>( -- f32 ) Integer pixel coords 0..511</span></div>
+        <div class="ref-row"><code>IX</code> <code>IY</code> <span>( -- f32 ) Integer pixel coords (0..511 on WebGPU, 0..127 on CPU)</span></div>
         <div class="ref-row"><code>T</code> <code>DT</code> <span>( -- f32 ) Elapsed seconds &amp; frame delta</span></div>
         <div class="ref-row"><code>FRAME</code> <span>( -- f32 ) Frame counter (0, 1, 2…)</span></div>
         <div class="ref-row"><code>MX</code> <code>MY</code> <span>( -- f32 ) Mouse position 0..1</span></div>
@@ -105,7 +105,7 @@ const WORD_REFERENCE_HTML = `
       </div>
 
       <div class="ref-group">
-        <div class="ref-group-title">Stack Combinators (0 GPU Instructions)</div>
+        <div class="ref-group-title">Stack Combinators (No Emitted WGSL)</div>
         <div class="ref-row"><code>DUP</code> <span>( a -- a a ) Clone top</span></div>
         <div class="ref-row"><code>DROP</code> <span>( a -- ) Discard top</span></div>
         <div class="ref-row"><code>SWAP</code> <span>( a b -- b a ) Exchange top two</span></div>
@@ -164,10 +164,16 @@ export function createWorkbenchView(
   let running = true;
   let simTime = 0;
   let frameCount = 0;
+  let lastFrameRendered = 0;
+  let lastDt = 1 / 60;
   let lastRaf = performance.now();
+  let rafId: number | null = null;
   let fpsAccum = 0;
   let fpsFrames = 0;
   let emaPassMs: number | null = null;
+  let compileSeq = 0;
+  let compileTimer: number | null = null;
+  let copyTimer: number | null = null;
 
   let probeU = 0.5;
   let probeV = 0.5;
@@ -211,6 +217,10 @@ export function createWorkbenchView(
   let stackBody!: HTMLElement;
   let wgslMeta!: HTMLElement;
   let wgslBody!: HTMLElement;
+  let copyWgslBtn!: HTMLButtonElement;
+  let refToggleBtnRef: HTMLButtonElement | null = null;
+  let refDrawerRef: HTMLElement | null = null;
+  let syncLoopRef: (() => void) | null = null;
 
   const updateProbe = () => {
     if (!lastGoodCompile || !lastGoodCompile.ok) return;
@@ -231,8 +241,8 @@ export function createWorkbenchView(
         width: simWidth,
         height: simHeight,
         time: simTime,
-        dt: 1 / 60,
-        frame: frameCount,
+        dt: lastDt,
+        frame: lastFrameRendered,
         mouseX,
         mouseY,
         mouseDown,
@@ -277,7 +287,7 @@ export function createWorkbenchView(
         : "";
     const zeroCostBanner =
       step.emittedLines.length === 0 && step.opKind === "stack"
-        ? `<div class="zero-cost-badge">0 GPU instructions emitted — ${escapeHtml(step.note ?? "compile-time stack alias")}</div>`
+        ? `<div class="zero-cost-badge">${escapeHtml(step.note ?? "Compile-time stack alias (no WGSL emitted)")}</div>`
         : step.note
           ? `<div class="zero-cost-badge" style="color:var(--amber);border-color:rgba(230,168,62,0.4);background:rgba(230,168,62,0.1)">${escapeHtml(step.note)}</div>`
           : "";
@@ -346,6 +356,7 @@ export function createWorkbenchView(
   };
 
   const compileAndApply = async (source: string, resetSim = false) => {
+    const seq = ++compileSeq;
     const t0 = performance.now();
     const res = compileForthKernel(source);
     const compileMs = performance.now() - t0;
@@ -362,6 +373,7 @@ export function createWorkbenchView(
 
     if (gpu) {
       const gpuRes = await gpu.compileWgsl(res.wgsl);
+      if (seq !== compileSeq) return;
       if (!gpuRes.ok) {
         compileStatus.textContent = "WGSL validation error";
         compileStatus.style.color = "var(--err)";
@@ -383,6 +395,8 @@ export function createWorkbenchView(
     lastGoodSource = source;
     if (resetSim) {
       frameCount = 0;
+      lastFrameRendered = 0;
+      lastDt = 1 / 60;
       simTime = 0;
       activeStepIndex = Math.max(0, res.trace.length - 1);
     } else {
@@ -395,6 +409,8 @@ export function createWorkbenchView(
 
   const renderOnce = (dt: number) => {
     simTime += dt;
+    lastDt = dt;
+    lastFrameRendered = frameCount;
     const params = {
       time: simTime,
       dt,
@@ -417,6 +433,10 @@ export function createWorkbenchView(
 
   const loadLesson = async (id: string, customCode?: string) => {
     if (!initialized) await mount();
+    if (compileTimer !== null) {
+      window.clearTimeout(compileTimer);
+      compileTimer = null;
+    }
     const lesson = STAGE1_LESSONS.find((l) => l.id === id) ?? STAGE1_LESSONS[0];
     lessonSelect.value = lesson.id;
     lessonNum.textContent = lesson.num;
@@ -428,6 +448,19 @@ export function createWorkbenchView(
     codeEditor.value = codeToUse;
     cachedGpuPatch = null;
     await compileAndApply(codeToUse, true);
+    if (!running && lastGoodCompile?.ok) {
+      const seq = compileSeq;
+      renderOnce(1 / 60);
+      if (gpu && lastGoodCompile.usedPingPong) {
+        const patch = await gpu.readPrevPatch(
+          Math.floor(probeU * simWidth),
+          Math.floor(probeV * simHeight),
+        );
+        if (seq !== compileSeq) return;
+        cachedGpuPatch = patch;
+      }
+      updateProbe();
+    }
   };
 
   const mount = async () => {
@@ -437,9 +470,9 @@ export function createWorkbenchView(
     toolbarContainer.innerHTML = `
       <select id="lessonSelect" class="lesson-select" title="Choose a Stage 1 exercise"></select>
       <button id="playBtn" class="btn primary" title="Pause or resume simulation">Pause</button>
-      <button id="stepFrameBtn" class="btn" title="Advance exactly 1 frame (great for Game of Life)">Step</button>
-      <button id="resetBtn" class="btn" title="Clear ping-pong buffers & reset clock">Reset</button>
-      <button id="refToggleBtn" class="btn" title="Open Forth word cheat sheet & Workbench guide">? Words</button>
+      <button id="stepFrameBtn" class="btn" title="Advance exactly 1 frame (useful for inspecting Game of Life)">Step</button>
+      <button id="resetBtn" class="btn" title="Clear ping-pong buffers &amp; reset clock">Reset</button>
+      <button id="refToggleBtn" class="btn" title="Open Forth word reference &amp; Workbench guide">? Words</button>
       <div class="telemetry">
         <span><strong id="backendTag">...</strong></span>
         <span>FPS <strong id="fpsTag">0</strong></span>
@@ -448,7 +481,7 @@ export function createWorkbenchView(
     `;
 
     container.innerHTML = `
-      <div id="refDrawer" class="ref-drawer" hidden>${WORD_REFERENCE_HTML}</div>
+      <div id="refDrawer" class="ref-drawer" role="dialog" aria-modal="true" aria-label="Stage 1 Quick Guide and Word Reference" hidden>${WORD_REFERENCE_HTML}</div>
 
       <section class="lesson-bar">
         <div class="lesson-meta">
@@ -471,7 +504,7 @@ export function createWorkbenchView(
           <div class="pane-sub">Edit code live (typos keep last valid GPU shader running). Scrub tokens below or press <code>Alt+←/→</code>.</div>
           <div class="editor-wrap">
             <textarea id="codeEditor" class="code-input" spellcheck="false"></textarea>
-            <div id="errorBanner" class="error-banner"></div>
+            <div id="errorBanner" class="error-banner" role="alert"></div>
             <div class="scrubber-bar">
               <div class="scrubber-controls">
                 <button id="stepPrevBtn" class="btn" title="Previous token (Alt+Left)">←</button>
@@ -516,9 +549,9 @@ export function createWorkbenchView(
         <section class="pane">
           <div class="pane-head">
             <span>4 · Generated GPU Shader (WGSL)</span>
-            <div class="pane-head-right"><span id="wgslMeta"></span></div>
+            <div class="pane-head-right"><span id="wgslMeta"></span><button id="copyWgslBtn" class="btn copy-btn" type="button" title="Copy generated WGSL">Copy WGSL</button></div>
           </div>
-          <div class="pane-sub">The actual graphics-card code compiled from your Forth. Highlighted lines came from the scrubbed token.</div>
+          <div class="pane-sub">Compiled WGSL output. Highlighted lines correspond to the scrubbed token.</div>
           <div id="wgslBody" class="wgsl-body"></div>
         </section>
       </div>
@@ -556,6 +589,9 @@ export function createWorkbenchView(
     stackBody = container.querySelector("#stackBody")!;
     wgslMeta = container.querySelector("#wgslMeta")!;
     wgslBody = container.querySelector("#wgslBody")!;
+    copyWgslBtn = container.querySelector("#copyWgslBtn")!;
+    refToggleBtnRef = refToggleBtn;
+    refDrawerRef = refDrawer;
 
     for (const lesson of STAGE1_LESSONS) {
       const opt = document.createElement("option");
@@ -571,7 +607,29 @@ export function createWorkbenchView(
     backendTag.textContent = gpu ? `WebGPU ${simWidth}²` : `CPU ${simWidth}²`;
 
     lessonSelect.addEventListener("change", () => void loadLesson(lessonSelect.value));
-    codeEditor.addEventListener("input", () => void compileAndApply(codeEditor.value, false));
+    codeEditor.addEventListener("input", () => {
+      if (compileTimer !== null) window.clearTimeout(compileTimer);
+      compileTimer = window.setTimeout(() => {
+        compileTimer = null;
+        void compileAndApply(codeEditor.value, false);
+      }, 130);
+    });
+
+    copyWgslBtn.addEventListener("click", async () => {
+      const text = lastGoodCompile?.wgsl ?? "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyWgslBtn.textContent = "Copied";
+      } catch {
+        copyWgslBtn.textContent = "Copy failed";
+      }
+      if (copyTimer !== null) window.clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
+        copyWgslBtn.textContent = "Copy WGSL";
+        copyTimer = null;
+      }, 1500);
+    });
 
     const toggleRef = (open?: boolean) => {
       const next = open ?? refDrawer.hidden;
@@ -580,16 +638,23 @@ export function createWorkbenchView(
     };
     refToggleBtn.addEventListener("click", () => toggleRef());
     closeRefBtn.addEventListener("click", () => toggleRef(false));
+    refDrawer.addEventListener("click", (e) => {
+      if (e.target === refDrawer) toggleRef(false);
+    });
 
     playBtn.addEventListener("click", async () => {
       running = !running;
       playBtn.textContent = running ? "Pause" : "Run";
       playBtn.classList.toggle("primary", running);
+      syncLoop();
       if (!running && gpu && lastGoodCompile?.usedPingPong) {
-        cachedGpuPatch = await gpu.readPrevPatch(
+        const seq = compileSeq;
+        const patch = await gpu.readPrevPatch(
           Math.floor(probeU * simWidth),
           Math.floor(probeV * simHeight),
         );
+        if (seq !== compileSeq) return;
+        cachedGpuPatch = patch;
         updateProbe();
       }
     });
@@ -598,23 +663,38 @@ export function createWorkbenchView(
       running = false;
       playBtn.textContent = "Run";
       playBtn.classList.remove("primary");
+      syncLoop();
       renderOnce(1 / 60);
       if (gpu && lastGoodCompile?.usedPingPong) {
-        cachedGpuPatch = await gpu.readPrevPatch(
+        const seq = compileSeq;
+        const patch = await gpu.readPrevPatch(
           Math.floor(probeU * simWidth),
           Math.floor(probeV * simHeight),
         );
+        if (seq !== compileSeq) return;
+        cachedGpuPatch = patch;
       }
       updateProbe();
     });
 
-    resetBtn.addEventListener("click", () => {
+    resetBtn.addEventListener("click", async () => {
       frameCount = 0;
+      lastFrameRendered = 0;
+      lastDt = 1 / 60;
       simTime = 0;
       gpu?.clear();
       cpuFallback?.clear();
       cachedGpuPatch = null;
       renderOnce(1 / 60);
+      if (!running && gpu && lastGoodCompile?.usedPingPong) {
+        const seq = compileSeq;
+        const patch = await gpu.readPrevPatch(
+          Math.floor(probeU * simWidth),
+          Math.floor(probeV * simHeight),
+        );
+        if (seq !== compileSeq) return;
+        cachedGpuPatch = patch;
+      }
       updateProbe();
     });
 
@@ -644,6 +724,13 @@ export function createWorkbenchView(
         toggleRef(false);
         return;
       }
+      if (
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       if (e.altKey && e.key === "ArrowLeft") {
         e.preventDefault();
         setStep(activeStepIndex - 1);
@@ -651,6 +738,10 @@ export function createWorkbenchView(
         e.preventDefault();
         setStep(activeStepIndex + 1);
       }
+    });
+
+    window.addEventListener("blur", () => {
+      mouseDown = false;
     });
 
     const updatePointerFromEvent = async (e: PointerEvent, isClickOrDrag: boolean) => {
@@ -690,30 +781,47 @@ export function createWorkbenchView(
     });
 
     const loop = (now: number) => {
+      rafId = null;
+      if (!visible || !running || document.hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastRaf) / 1000));
       lastRaf = now;
-      if (visible && running) {
-        renderOnce(dt);
-        fpsAccum += dt;
-        fpsFrames++;
-        if (fpsAccum >= 0.4) {
-          fpsTag.textContent = String(Math.round(fpsFrames / fpsAccum));
-          if (emaPassMs !== null) {
-            passTag.textContent =
-              emaPassMs < 1.0
-                ? `${Math.round(emaPassMs * 1000)} µs`
-                : `${emaPassMs.toFixed(1)} ms`;
-          }
-          fpsAccum = 0;
-          fpsFrames = 0;
-          updateProbe();
+      renderOnce(dt);
+      fpsAccum += dt;
+      fpsFrames++;
+      if (fpsAccum >= 0.4) {
+        fpsTag.textContent = String(Math.round(fpsFrames / fpsAccum));
+        if (emaPassMs !== null) {
+          passTag.textContent =
+            emaPassMs < 1.0
+              ? `${Math.round(emaPassMs * 1000)} µs`
+              : `${emaPassMs.toFixed(1)} ms`;
         }
+        fpsAccum = 0;
+        fpsFrames = 0;
+        updateProbe();
       }
-      requestAnimationFrame(loop);
+      if (visible && running && !document.hidden) {
+        rafId = requestAnimationFrame(loop);
+      }
     };
 
+    const syncLoop = () => {
+      const shouldRun = visible && running && !document.hidden;
+      if (shouldRun && rafId === null) {
+        lastRaf = performance.now();
+        fpsAccum = 0;
+        fpsFrames = 0;
+        rafId = requestAnimationFrame(loop);
+      } else if (!shouldRun && rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+    syncLoopRef = syncLoop;
+    document.addEventListener("visibilitychange", syncLoop);
+
     await loadLesson(STAGE1_LESSONS[0].id);
-    requestAnimationFrame(loop);
+    syncLoop();
   };
 
   return {
@@ -722,6 +830,11 @@ export function createWorkbenchView(
       visible = active;
       container.hidden = !active;
       toolbarContainer.hidden = !active;
+      if (!active && refDrawerRef) {
+        refDrawerRef.hidden = true;
+        refToggleBtnRef?.classList.remove("primary");
+      }
+      syncLoopRef?.();
     },
     loadLesson,
   };

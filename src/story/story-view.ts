@@ -15,6 +15,12 @@ function fmt(n: number): string {
   return Number.isFinite(n) ? n.toFixed(2) : "0.00";
 }
 
+function fmtCompact(n: number): string {
+  if (!Number.isFinite(n)) return "0";
+  const s = n.toFixed(4).replace(/\.?0+$/, "");
+  return s === "-0" || s === "" ? "0" : s;
+}
+
 interface LivePlateHandle {
   canvas: HTMLCanvasElement;
   engine: CpuFallbackEngine;
@@ -42,6 +48,22 @@ export function createStoryView(
   const plates: LivePlateHandle[] = [];
   let observer: IntersectionObserver | null = null;
   let lastNow = performance.now();
+  let rafId: number | null = null;
+  let tickFn: ((now: number) => void) | null = null;
+  let clearP1DemoTimer: () => void = () => {};
+
+  const stopLoop = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const startLoop = () => {
+    if (!mounted || !active || document.hidden || rafId !== null || !tickFn) return;
+    lastNow = performance.now();
+    rafId = requestAnimationFrame(tickFn);
+  };
 
   const registerPlate = (
     canvas: HTMLCanvasElement,
@@ -269,7 +291,7 @@ export function createStoryView(
             </div>
           </div>
           <p class="chapter-bridge">
-            One pixel on one stack is a single vertical thread. Next, we lay 262,144 of those threads side by side on a 512×512 canvas and run the same kernel across all of them.
+            One pixel on one stack is a single vertical thread. Now lay 262,144 of those threads side by side on a 512×512 canvas and run the same kernel across all of them.
           </p>
         </section>
 
@@ -319,7 +341,7 @@ RGB PX!                 \\ pack (r g b) into a color and store to pixel</pre>
             <p class="plate-prompt">
               <strong>What to try:</strong> Click the <strong>top-left corner</strong> (<code>X≈0, Y≈0</code>, dark or blue depending on <code>T</code>),
               then click the <strong>bottom-right corner</strong> (<code>X≈1, Y≈1</code>, yellow or white). Every pixel executes the same four lines:
-              each stack starts empty; only the coordinates <code>X</code> and <code>Y</code> push differ.
+              each stack starts empty; only the values pushed by <code>X</code> and <code>Y</code> differ.
             </p>
             <div class="p2-layout">
               <div class="mini-canvas-wrap" id="p2Wrap">
@@ -561,7 +583,8 @@ RGB PX!</pre>
             forming a checkerboard. Next, <code>RING</code> takes radial distance <code>r</code>, subtracts the target
             radius <code>0.30</code>, and applies <code>ABS</code> so values fall toward <code>0.0</code> along the
             ring's perimeter — a <em>Signed Distance Field (SDF)</em> — before <code>SMOOTHSTEP</code> feathers that
-            boundary into a clean mask.
+            boundary, then <code>1.0 SWAP -</code> subtracts from <code>1.0</code> so the ring reads <code>1.0</code>
+            and the background <code>0.0</code>.
           </p>
 
           <div class="plate">
@@ -630,7 +653,8 @@ RGB PX!</pre>
           <div class="plate">
             <div class="plate-head">
               <span>INTERACTIVE 06 · CONWAY'S GAME OF LIFE IN FORTH</span>
-              <div style="display:flex;gap:6px;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span id="p6Status" class="probe-readout">Live</span>
                 <button class="btn preset-chip" data-p6-preset="gol">Conway Life (B3/S23)</button>
                 <button class="btn preset-chip" data-p6-preset="trails">Ember Trails</button>
                 <button class="btn" id="p6Reset">Re-seed</button>
@@ -652,7 +676,7 @@ RGB PX!</pre>
             </div>
           </div>
           <p class="chapter-bridge">
-            Twenty-four lines of Forth just ran a cellular automaton on this 84×84 grid using the exact kernel that scales to 262,144 cells in WebGPU. Before stepping into Part II to build a 64 KB computer from raw bytes, let us lift the hood on the machinery running these demos.
+            Twenty-four lines of Forth just ran a cellular automaton on this 84×84 grid using the exact kernel that scales to 262,144 cells in WebGPU. Before entering Part II's self-contained virtual machine, let us lift the hood on the machinery running these demos.
           </p>
         </section>
 
@@ -694,7 +718,7 @@ RGB PX!</pre>
 
           <h3>How the Workbench Maps to Those Two Engines</h3>
           <p>
-            Clicking <strong>Workbench</strong> in the top bar (or any <em>"Open in Workbench →"</em> button) opens a
+            Clicking <strong>1 · Pixels</strong> in the top bar (or any <em>"Open in Workbench →"</em> button) opens a
             4-pane cockpit split cleanly along those two paths. Top-left holds the live Forth editor, stack-depth
             sparkline, and clickable token scrubber (keeping the previous valid shader running if you make a mid-word typo);
             top-right runs the 512×512 WebGPU compute canvas where clicking pins the pixel probe (or dragging paints in
@@ -840,7 +864,7 @@ while (this.IP !== 0) {
           </p>
           <p>
             To watch those four registers work together, trace <code>7 QUAD .</code> where <code>QUAD</code>'s body is
-            <code>[ addr(DOUBLE), addr(DOUBLE), addr(EXIT) ]</code> (cells <code>Q+0, Q+1, Q+2</code>) and
+            <code>[ addr(DOUBLE), addr(DOUBLE), addr(EXIT) ]</code> (cells <code>Q+0, Q+1, Q+2</code> — cell index; +4 bytes per cell) and
             <code>DOUBLE</code>'s body is <code>[ addr(DUP), addr(+), addr(EXIT) ]</code> (cells <code>D+0, D+1, D+2</code>):
           </p>
           <div class="trace-table lineage-table">
@@ -872,7 +896,7 @@ while (this.IP !== 0) {
             <div class="trace-row">
               <span>2nd <code>DOUBLE</code></span>
               <span><code>DOCOL</code> pushes <code>Q+2</code>, runs <code>DUP +</code> on <code>14</code>, and <code>EXIT</code> pops back to <code>IP = Q+2</code>.</span>
-              <span><code>SP: [28]</code><br><code>RP: [0]</code></span>
+              <span><code>SP: [28]</code><br><code>RP: [0, Q+2] → [0]</code></span>
             </div>
             <div class="trace-row">
               <span><code>EXIT</code> → <code>.</code></span>
@@ -971,7 +995,7 @@ while (this.IP !== 0) {
           </div>
 
           <p class="chapter-bridge">
-            Every colon word we built so far is a static list of addresses executed by <code>DOCOL</code>. Next, a word takes control of its own codeword and compiles new defining words from inside Forth itself.
+            Every colon word we built so far is a static list of addresses executed by <code>DOCOL</code>. In Chapter 09, a word takes control of its own codeword and compiles new defining words from inside Forth itself.
           </p>
         </section>
 
@@ -1008,9 +1032,10 @@ while (this.IP !== 0) {
           </ul>
 
           <div class="callout">
-            <div class="callout-title">The JS Analogy: A Two-Stage Defining Word</div>
+            <div class="callout-title">Two Moments Inside a Defining Word</div>
             <p>
-              Think of <code>: ADDER  CREATE ,  DOES&gt; @ + ;</code> as a two-part factory separated by <code>DOES&gt;</code>:
+              Think of <code>: ADDER  CREATE ,  DOES&gt; @ + ;</code> — akin to
+              <code>const makeAdder = (n) =&gt; (x) =&gt; x + n;</code> — as a two-part factory separated by <code>DOES&gt;</code>:
             </p>
             <ul class="story-list" style="margin-bottom:0">
               <li><strong>Left of <code>DOES&gt;</code> (Define time):</strong> Running <code>10 ADDER +10</code> executes <code>CREATE +10</code> to lay down a new header in RAM, then runs <code>,</code> to store <code>10</code> in its private cell right after the codeword.</li>
@@ -1049,13 +1074,13 @@ while (this.IP !== 0) {
             </div>
             <div class="trace-row">
               <span><code>,</code> bricklayer<br><em>(Define 2/3)</em></span>
-              <span><code>,</code> pops <code>10</code> and writes it into the cell at <code>W + 4</code>, immediately after <code>+10</code>'s codeword, advancing <code>HERE</code> by 4.</span>
+              <span><code>,</code> pops <code>10</code> and writes it into the cell at <code>HERE</code> (<code>+10</code>'s parameter field, <code>XT + 4</code> — which equals <code>W + 4</code> when <code>+10</code> runs), immediately after <code>+10</code>'s codeword, advancing <code>HERE</code> by 4.</span>
               <span><code>[W+4] = 10</code><br><code>SP: []</code></span>
             </div>
             <div class="trace-row">
               <span><code>(DOES&gt;)</code> patch<br><em>(Define 3/3)</em></span>
               <span><code>(DOES&gt;)</code> overwrites <code>+10</code>'s codeword with <code>this.IP</code>—pointing straight to <code>@ + EXIT</code> inside <code>ADDER</code>—then exits.</span>
-              <span><code>cw = addr(@)</code><br><code>SP: []</code></span>
+              <span><code>cw = cellAddr(@)</code><br><code>SP: []</code></span>
             </div>
             <div class="trace-row">
               <span><code>5 +10</code><br><em>(Run 1/2)</em></span>
@@ -1142,8 +1167,9 @@ while (this.IP !== 0) {
           <h3>Why Loop 4 Times on the CPU Before Drawing Once?</h3>
           <p>
             Consider heat diffusing across a metal plate. Each compute pass reads a pixel at integer coordinates
-            (<code>IX</code>, <code>IY</code>, running <code>0..255</code>) and averages its 4 immediate neighbors via
-            <code>PX@</code>, so heat spreads at one pixel per frame if you run only one pass per display refresh.
+            (<code>IX</code>, <code>IY</code>, running <code>0..255</code>) and takes a weighted 5-tap blend of the
+            cell (<code>0.24</code>) and its 4 immediate neighbors (<code>0.19</code> each) via <code>PX@</code>, then
+            decays by <code>0.992</code>, so heat spreads at one pixel per frame if you run only one pass per display refresh.
           </p>
           <p>
             With Stage 2 staging, you leave the small stencil untouched and schedule the loop on the CPU. At setup,
@@ -1164,7 +1190,7 @@ while (this.IP !== 0) {
               <div class="arch-stage arch-gpu">
                 <div class="arch-tag">PASSES 1 &amp; 3 · VRAM</div>
                 <strong><code>texA</code> (read) → <code>texB</code> (write)</strong>
-                <span><code>DIFFUSE</code> averages 4 neighbors per thread; <code>SWAP-BUFFERS</code> flips active roles.</span>
+                <span><code>DIFFUSE</code> runs a 5-tap blend (0.24 + 4×0.19) with 0.992 decay; <code>SWAP-BUFFERS</code> flips active roles.</span>
               </div>
               <div class="arch-stage arch-gpu">
                 <div class="arch-tag">PASSES 2 &amp; 4 → DISPLAY</div>
@@ -1203,7 +1229,7 @@ KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
             <button class="btn" data-open-s2="staged-ca">Launch Stage 2 · Two-Kernel Game of Life →</button>
           </div>
           <p class="chapter-bridge">
-            Our 64 KB shuttle can now choreograph fleets of GPU passes across time. Yet inside any single pass, the 262,144 warp threads remain sealed in separate lanes until the frame finishes and writes out to VRAM. In Part III, threads finally pass values sideways inside the warp itself.
+            Our 64 KB shuttle can now choreograph fleets of GPU passes across time. Yet inside any single pass, the 262,144 threads remain sealed in separate warp lanes until the frame finishes and writes out to VRAM. In Part III, threads finally pass values sideways inside the warp itself.
           </p>
         </section>
 
@@ -1254,8 +1280,9 @@ KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
             </div>
             <p class="plate-prompt">
               <strong>Watch 32 numbers sum in 5 hops:</strong> Click through the butterfly stages below
-              (<code>LOAD → 16 → 8 → 4 → 2 → 1</code>). Curved arcs show register transfers crossing between lanes:
-              <strong>vermilion</strong> flows left→right, <strong>cyan</strong> flows right→left.
+              (<code>LOAD → 16 → 8 → 4 → 2 → 1 → Done</code>). Curved arcs show register transfers crossing between lanes:
+              <strong>vermilion</strong> flows left→right, <strong>cyan</strong> flows right→left. Each <code>XOR</code> step
+              shows the incoming partner values before <code>+</code> adds them.
             </p>
             <div class="p1-buttons" id="p9Buttons"></div>
             <div id="p9Narrator" class="p3-narrator"></div>
@@ -1266,7 +1293,7 @@ KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
             </div>
           </div>
           <p class="chapter-bridge">
-            Collapsing 32 values into one sum throws away each lane's intermediate position. Next, we preserve every lane's running total without a shared counter, and sort 32 scrambled registers without a single branch or RAM write.
+            Collapsing 32 values into one sum throws away each lane's intermediate position. From here, we preserve every lane's running total without a shared counter, and sort 32 scrambled registers without a single branch or RAM write.
           </p>
         </section>
 
@@ -1284,13 +1311,13 @@ KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
             Now spread that work across 32 GPU lanes running at the same instant. Suppose lanes <code>0, 2, 3, 5</code>
             keep their items while lanes <code>1, 4</code> drop theirs. Lane <code>5</code> must write its value into the
             compacted output array, yet there is no shared <code>.push()</code> counter—having 32 lanes contend on one
-            length variable would serialize the warp. Lane <code>5</code> needs to know how many lanes in <code>0..4</code>
-            passed the predicate.
+            length variable would serialize the warp. Lane <code>5</code> needs to know how many lanes in <code>0..5</code>
+            passed (inclusive prefix scan — subtract <code>1</code> for a 0-based array slot).
           </p>
           <p>
             In parallel computing, that operation is a <strong>Prefix Scan</strong> (cumulative running totals). Feeding
-            <code>[1, 0, 1, 1, 0, 1]</code> into a prefix scan produces <code>[1, 1, 2, 3, 3, 4]</code>, giving every
-            passing lane its output slot at once without locks.
+            <code>[1, 0, 1, 1, 0, 1]</code> into an inclusive prefix scan produces <code>[1, 1, 2, 3, 3, 4]</code>, giving every
+            passing lane its 1-based output rank (subtract <code>1</code> for a 0-based slot) at once without locks.
           </p>
           <p>
             Using Hillis and Steele's algorithm, a 32-lane scan takes five steps of <code>SHFL-UP ( val delta -- leftVal )</code>
@@ -1375,7 +1402,7 @@ KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
             <p class="plate-prompt">
               <strong>Watch 32 registers sort in place:</strong> Click through the 5 bitonic merge milestones below
               (<code>Scrambled → 2s → 4s → 8s → 16s → Sorted 0..31</code>). Observe how the bars build alternating
-              ascending and descending ridges before folding into ascending order.
+              ascending and descending ridges before folding into ascending order. Curved arcs illustrate each phase's opening fold stride.
             </p>
             <div class="p1-buttons" id="p10Buttons"></div>
             <div id="p10Narrator" class="p3-narrator"></div>
@@ -1430,23 +1457,23 @@ KERNEL: DIFFUSE            \\ 2. Compile Stage-1 Forth -> cached WebGPU pipeline
 
           <h3>Silicon Reality: Native <code>subgroups</code> vs. Portable Shared Memory</h3>
           <p>
-            Hardware warp shuffles (<code>enable subgroups;</code> in WGSL) are shipped by default in
-            <strong>Chrome &amp; Edge</strong>, while remaining experimental or unavailable in stable
-            <strong>Safari &amp; Firefox</strong>. Rather than locking out half of browsers or abandoning direct
+            Hardware warp shuffles (<code>enable subgroups;</code> in WGSL) have shipped by default in
+            <strong>Chrome &amp; Edge (134+)</strong> and recent <strong>Safari</strong>, while still unavailable in
+            stable <strong>Firefox</strong>. Rather than locking out half of browsers or abandoning direct
             register crossbars, Stage 3 compiles every Warp-Forth program into both WGSL backends simultaneously. Look at
             what Kerkis emits for a single <code>16 SHFL-XOR</code> word on each path:
           </p>
 
           <div class="compare-grid">
             <div class="compare-box compare-good">
-              <div class="p1-label">Native Subgroups (Chrome / Edge · 1 Cycle)</div>
-              <pre class="story-code">let t2: f32 = subgroupShuffleXor(t0, 16u);</pre>
+              <div class="p1-label">Native Subgroups (Chrome / Edge / Safari · 1 Instruction)</div>
+              <pre class="story-code">let t2: f32 = subgroupShuffleXor(t0, 16u); // mask simplified to 16u</pre>
             </div>
             <div class="compare-box">
               <div class="p1-label">Portable Fallback (All WebGPU Browsers)</div>
               <pre class="story-code">wg_scratch[lane] = t0;
 workgroupBarrier();
-let t2: f32 = wg_scratch[lane ^ 16u];
+let t2: f32 = wg_scratch[lane ^ 16u]; // mask simplified to 16u
 workgroupBarrier();</pre>
             </div>
           </div>
@@ -1473,7 +1500,7 @@ workgroupBarrier();</pre>
           </p>
           <ul class="story-list">
             <li><strong>The Warp:</strong> the 262,144 parallel pixel threads of Stage 1 and the 32 lockstep silicon lanes of Stage 3, held taut and advancing together without diverging.</li>
-            <li><strong>The Weft:</strong> the horizontal register exchanges of Stage 3 and the frame-by-frame ping-pong passes of Stage 2, carrying state across neighboring threads and across time.</li>
+            <li><strong>The Weft:</strong> the horizontal register exchanges of Stage 3 and the frame-by-frame ping-pong passes of Stages 1 and 2, carrying state across neighboring threads and across time.</li>
             <li><strong>The Shuttle (<em>kerkis</em>):</strong> the Forth data stack moving left to right across space-delimited words and through <code>LINT-64</code>'s 64 KB linear RAM, composing computation without hidden heaps.</li>
           </ul>
           <p>
@@ -1537,7 +1564,8 @@ workgroupBarrier();</pre>
     const p1Swatch = container.querySelector("#p1Swatch") as HTMLElement;
     let demoTimer: number | null = null;
 
-    const clearDemoTimer = () => {
+    const p1EmptyText = "(empty — click buttons above or press Play Demo)";
+    clearP1DemoTimer = () => {
       if (demoTimer !== null) {
         window.clearInterval(demoTimer);
         demoTimer = null;
@@ -1545,9 +1573,7 @@ workgroupBarrier();</pre>
     };
 
     const renderP1 = () => {
-      p1Code.textContent = p1Tokens.length
-        ? p1Tokens.join(" ")
-        : "(empty — click buttons above or press Play Demo)";
+      p1Code.textContent = p1Tokens.length ? p1Tokens.join(" ") : p1EmptyText;
       if (p1Tokens.length === 0) {
         p1Stack.innerHTML = `<div class="stack-empty">(empty stack)</div>`;
         p1Swatch.style.background = "#14171c";
@@ -1576,7 +1602,7 @@ workgroupBarrier();</pre>
         p1Hint.textContent = `Stack error: ${res.error} — push enough values first, or hit Reset Stack.`;
         p1Hint.style.color = "var(--err)";
         p1Tokens.pop();
-        p1Code.textContent = p1Tokens.length ? p1Tokens.join(" ") : "(empty)";
+        p1Code.textContent = p1Tokens.length ? p1Tokens.join(" ") : p1EmptyText;
         return;
       }
       p1Hint.style.color = "var(--ink-dim)";
@@ -1603,37 +1629,41 @@ workgroupBarrier();</pre>
         const [r, g, b] = res.outputPixel;
         p1Swatch.style.background = `rgb(${Math.round(clamp01(r) * 255)}, ${Math.round(clamp01(g) * 255)}, ${Math.round(clamp01(b) * 255)})`;
         p1Swatch.textContent = `PX! wrote (${fmt(r)}, ${fmt(g)}, ${fmt(b)})`;
-        p1Hint.textContent = "Done! PX! popped the color card, painted the pixel, and left a clean empty stack.";
+        if (stack.length === 0) {
+          p1Hint.textContent = "Done! PX! popped the color card, painted the pixel, and left a clean empty stack.";
+        } else {
+          p1Hint.textContent = `PX! wrote (${fmt(r)}, ${fmt(g)}, ${fmt(b)}) — stack holds ${stack.length} leftover item${stack.length === 1 ? "" : "s"}. Press Reset Stack to start fresh.`;
+        }
       } else if (stack.length === 3 && stack.every((v) => v.type === "f32")) {
-        p1Hint.textContent = "Step 2: Three floats are ready on the stack — click RGB to pack them into one color!";
+        p1Hint.textContent = "Step 2: Three numbers are ready on the stack — click RGB to pack them into one color!";
       } else if (stack.length === 1 && stack[0].type === "vec4f") {
         p1Hint.textContent = "Step 3: Color packed as vec4f — click PX! to store it into the pixel!";
       } else {
-        p1Hint.textContent = `Stack depth: ${stack.length}. Try pushing 3 floats → RGB → PX!.`;
+        p1Hint.textContent = `Stack depth: ${stack.length}. Try pushing 3 numbers → RGB → PX!`;
       }
     };
 
     container.querySelectorAll<HTMLElement>("[data-push]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        clearDemoTimer();
+        clearP1DemoTimer();
         p1Tokens.push(btn.dataset.push!);
         renderP1();
       });
     });
     container.querySelector("#p1Reset")!.addEventListener("click", () => {
-      clearDemoTimer();
+      clearP1DemoTimer();
       p1Tokens.length = 0;
       renderP1();
     });
     container.querySelector("#p1Demo")!.addEventListener("click", () => {
-      clearDemoTimer();
+      clearP1DemoTimer();
       p1Tokens.length = 0;
       renderP1();
       const seq = ["0.94", "0.30", "0.16", "RGB", "PX!"];
       let idx = 0;
       demoTimer = window.setInterval(() => {
         if (idx >= seq.length) {
-          clearDemoTimer();
+          clearP1DemoTimer();
           return;
         }
         p1Tokens.push(seq[idx++]);
@@ -1652,8 +1682,8 @@ workgroupBarrier();</pre>
     let p2v = 0.35;
 
     const updateP2Breakdown = (time: number) => {
-      const ix = Math.floor(p2u * 96);
-      const iy = Math.floor(p2v * 96);
+      const ix = Math.min(95, Math.max(0, Math.floor(p2u * 96)));
+      const iy = Math.min(95, Math.max(0, Math.floor(p2v * 96)));
       const res = evaluatePixelProbe(
         lesson2.code,
         {
@@ -1704,10 +1734,10 @@ workgroupBarrier();</pre>
     const p3Probe = evaluatePixelProbe(
       p3Source,
       {
-        ix: 72,
-        iy: 24,
-        width: 96,
-        height: 96,
+        ix: 7,
+        iy: 2,
+        width: 10,
+        height: 10,
         time: 0,
         dt: 1 / 60,
         frame: 0,
@@ -1718,6 +1748,8 @@ workgroupBarrier();</pre>
       true,
     );
     const p3TokensEl = container.querySelector("#p3Tokens")!;
+    const p3Prev = container.querySelector("#p3Prev") as HTMLButtonElement;
+    const p3Next = container.querySelector("#p3Next") as HTMLButtonElement;
     const p3StackEl = container.querySelector("#p3Stack")!;
     const p3WgslEl = container.querySelector("#p3Wgsl")!;
     const p3Badge = container.querySelector("#p3StepBadge")!;
@@ -1737,7 +1769,7 @@ workgroupBarrier();</pre>
       "DUP copies the SSA name t6 inside the compiler array so the next multiply can square it without extra shader instructions.",
       "Multiply t6 by itself (-0.25 * -0.25 = 0.0625) to emit t7 = dy^2.",
       "Pop t7 and t3 and add dx^2 + dy^2 (0.0625 + 0.0625 = 0.125) into t8.",
-      "Emit sqrt(t8) to obtain the radial distance from center: sqrt(0.125) ≈ 0.354 in t9.",
+      "Emit sqrt(t8) to obtain the radial distance from center: sqrt(0.125) ≈ 0.3536 in t9.",
       "Duplicate t9 once so the same distance register feeds a second color channel, with zero emitted lines.",
       "Duplicate t9 once more for the third channel. Three stack entries now refer to the same t9 register.",
       "RGB pops all three references to t9 and packs them into vec4f(t9, t9, t9, 1.0) as t10.",
@@ -1762,13 +1794,18 @@ workgroupBarrier();</pre>
       p3Badge.textContent = `Step ${clamped + 1}/${p3Comp.trace.length} · ${step.token.raw} ${step.stackEffect}`;
       p3Narrator.innerHTML = `<strong>Step ${clamped + 1} (<code>${esc(step.token.raw)}</code>):</strong> ${esc(p3Descriptions[clamped] ?? "")}`;
 
+      p3Prev.disabled = clamped === 0;
+      p3Next.disabled = clamped === p3Comp.trace.length - 1;
       p3TokensEl.querySelectorAll(".tok-pill").forEach((el, idx) => {
-        el.classList.toggle("active", idx === clamped);
+        const isCurrent = idx === clamped;
+        el.classList.toggle("active", isCurrent);
+        if (isCurrent) el.setAttribute("aria-current", "step");
+        else el.removeAttribute("aria-current");
       });
 
       if (step.opKind === "stack" && step.emittedLines.length === 0) {
         p3ZeroBanner.style.display = "block";
-        p3ZeroBanner.textContent = `${step.token.raw} emitted 0 GPU instructions — it only duplicated the SSA register name inside the compiler!`;
+        p3ZeroBanner.textContent = `${step.token.raw} emitted 0 GPU instructions — it only updated the compiler's stack array.`;
       } else {
         p3ZeroBanner.style.display = "none";
       }
@@ -1787,7 +1824,7 @@ workgroupBarrier();</pre>
                 <span class="stack-ssa">${esc(sym.id)}</span>
                 <span class="stack-type">${sym.type}</span>
               </div>
-              ${conc ? formatConcreteCard(conc) : ""}
+              ${conc ? formatConcreteCard(conc, fmtCompact) : ""}
             </div>`;
           })
           .join("");
@@ -1810,11 +1847,25 @@ workgroupBarrier();</pre>
         renderP3();
       }
     });
-    container.querySelector("#p3Prev")!.addEventListener("click", () => {
+    p3TokensEl.addEventListener("keydown", (e) => {
+      const ke = e as KeyboardEvent;
+      if (ke.key === "ArrowLeft") {
+        ke.preventDefault();
+        p3Step = Math.max(0, p3Step - 1);
+        renderP3();
+        (p3TokensEl.querySelectorAll(".tok-pill")[p3Step] as HTMLElement | undefined)?.focus();
+      } else if (ke.key === "ArrowRight") {
+        ke.preventDefault();
+        p3Step = Math.min(p3Comp.trace.length - 1, p3Step + 1);
+        renderP3();
+        (p3TokensEl.querySelectorAll(".tok-pill")[p3Step] as HTMLElement | undefined)?.focus();
+      }
+    });
+    p3Prev.addEventListener("click", () => {
       p3Step--;
       renderP3();
     });
-    container.querySelector("#p3Next")!.addEventListener("click", () => {
+    p3Next.addEventListener("click", () => {
       p3Step++;
       renderP3();
     });
@@ -1859,7 +1910,7 @@ workgroupBarrier();</pre>
 
     const p4Handle = wireLiveEditor("#p4Canvas", "#p4Editor", "#p4Status", "#p4OpenWb", "factoring-words", lesson4.code, 96);
     const p5Handle = wireLiveEditor("#p5Canvas", "#p5Editor", "#p5Status", "#p5OpenWb", "branchless-geometry", lesson5.code, 96);
-    const p6Handle = wireLiveEditor("#p6Canvas", "#p6Editor", null, "#p6OpenWb", "game-of-life", lesson7.code, 84);
+    const p6Handle = wireLiveEditor("#p6Canvas", "#p6Editor", "#p6Status", "#p6OpenWb", "game-of-life", lesson7.code, 84);
 
     // Preset chips for Plates 04, 05, 06
     const p4Editor = container.querySelector("#p4Editor") as HTMLTextAreaElement;
@@ -1900,19 +1951,25 @@ workgroupBarrier();</pre>
 
     const lesson6 = STAGE1_LESSONS.find((l) => l.id === "ping-pong-trails")!;
     const p6Editor = container.querySelector("#p6Editor") as HTMLTextAreaElement;
+    const p6Status = container.querySelector("#p6Status") as HTMLElement;
+    const p6Reset = container.querySelector("#p6Reset") as HTMLButtonElement;
     const p6Presets: Record<string, string> = {
       gol: lesson7.code,
       trails: lesson6.code,
     };
     container.querySelectorAll<HTMLElement>("[data-p6-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const next = p6Presets[btn.dataset.p6Preset!];
+        const key = btn.dataset.p6Preset!;
+        const next = p6Presets[key];
         if (!next) return;
         p6Editor.value = next;
         p6Handle.engine.setSource(next);
         p6Handle.engine.clear();
         p6Handle.frame = 0;
         p6Handle.time = 0;
+        p6Status.textContent = "Live";
+        p6Status.style.color = "var(--ok)";
+        p6Reset.textContent = key === "trails" ? "Clear" : "Re-seed";
       });
     });
 
@@ -1930,7 +1987,7 @@ workgroupBarrier();</pre>
     p6Wrap.addEventListener("pointermove", (e) => setP6Mouse(e));
     p6Wrap.addEventListener("pointerup", () => (p6Handle.mouseDown = false));
     p6Wrap.addEventListener("pointercancel", () => (p6Handle.mouseDown = false));
-    container.querySelector("#p6Reset")!.addEventListener("click", () => {
+    p6Reset.addEventListener("click", () => {
       p6Handle.engine.clear();
       p6Handle.frame = 0;
       p6Handle.time = 0;
@@ -1975,7 +2032,7 @@ workgroupBarrier();</pre>
     });
     container.querySelector("#p7Rewind")!.addEventListener("click", () => {
       p7Vm.restoreSnapshot(p7BootSnapId);
-      p7History.push("⏪ Restored all 64 KB via ram.slice() — DOUBLE & QUAD removed from RAM.");
+      p7History.push("Rewound 64 KB RAM to boot snapshot via u8.set(snap.ram) — user definitions cleared.");
       renderP7();
     });
     renderP7();
@@ -2004,16 +2061,28 @@ workgroupBarrier();</pre>
       }
       p8Status.textContent = `OK · ${res.stepsExecuted} steps`;
       p8Status.style.color = "var(--ok)";
-      const dodoesWords = vm
-        .inspectDictionary()
-        .filter((e) => e.kind === "DODOES")
+      const allDodoes = vm.inspectDictionary().filter((e) => e.kind === "DODOES");
+      const dodoesWords = allDodoes
         .slice(0, 4)
         .map(
           (e) =>
-            `${e.name}: codeword=0x${e.codeword.toString(16).toUpperCase()} (DODOES), data=[${e.paramCells[0] ?? 0}]`,
+            `${e.name}: codeword=0x${e.codeword.toString(16).toUpperCase().padStart(4, "0")} (DODOES), data=[${e.paramCells[0] ?? 0}]`,
         );
+      if (allDodoes.length > 4) {
+        dodoesWords.push(`(+${allDodoes.length - 4} more)`);
+      }
       p8Out.textContent = `Printed: ${res.output.trim() || "(nothing printed)"}\n\nDODOES words in 64 KB RAM:\n${dodoesWords.join("\n") || "(none defined)"}`;
     };
+    p8Editor.addEventListener("input", () => {
+      p8Status.textContent = "Edited — click Run (or ⌘/Ctrl+Enter)";
+      p8Status.style.color = "var(--ink-dim)";
+    });
+    p8Editor.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        runP8();
+      }
+    });
     container.querySelector("#p8Run")!.addEventListener("click", runP8);
     runP8();
 
@@ -2078,7 +2147,7 @@ workgroupBarrier();</pre>
         step.word === "SHFL-XOR"
           ? `${step.arcs.length} register transfers (incoming partner values)`
           : step.word === "+"
-            ? "grand total = 528 on all 32 lanes"
+            ? "all 32 lanes hold the grand total"
             : "32 initial inputs";
       p9Badge.textContent = `${lm.label} · ${detailTag}`;
       p9Narrator.innerHTML = `<strong>${esc(lm.label)}:</strong> ${esc(lm.text)}`;
@@ -2245,9 +2314,11 @@ workgroupBarrier();</pre>
     });
     renderP10();
 
-    const tick = (now: number) => {
+    tickFn = (now: number) => {
+      rafId = null;
+      if (!active || document.hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
-      if (active && now - lastNow >= 40) {
+      if (now - lastNow >= 40) {
         lastNow = now;
         for (const p of plates) {
           if (!p.visible) continue;
@@ -2264,9 +2335,16 @@ workgroupBarrier();</pre>
           p.onFrame?.();
         }
       }
-      requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tickFn!);
     };
-    requestAnimationFrame(tick);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    });
+    startLoop();
   };
 
   return {
@@ -2274,15 +2352,21 @@ workgroupBarrier();</pre>
     setActive(isActive: boolean) {
       active = isActive;
       container.hidden = !isActive;
+      if (!isActive) {
+        clearP1DemoTimer();
+        stopLoop();
+      } else {
+        startLoop();
+      }
     },
   };
 }
 
-function formatConcreteCard(val: ConcreteValue): string {
+function formatConcreteCard(val: ConcreteValue, numFmt: (n: number) => string = fmt): string {
   switch (val.type) {
     case "f32": {
       const pct = Math.round(clamp01(val.v) * 100);
-      return `<div class="stack-val">${fmt(val.v)}</div><div class="val-bar"><div class="val-bar-fill" style="width:${pct}%"></div></div>`;
+      return `<div class="stack-val">${numFmt(val.v)}</div><div class="val-bar"><div class="val-bar-fill" style="width:${pct}%"></div></div>`;
     }
     case "i32":
     case "u32":
@@ -2290,14 +2374,14 @@ function formatConcreteCard(val: ConcreteValue): string {
     case "bool":
       return `<div class="stack-val">${val.v ? "TRUE" : "FALSE"}</div>`;
     case "vec2f":
-      return `<div class="stack-val">(${fmt(val.v[0])}, ${fmt(val.v[1])})</div>`;
+      return `<div class="stack-val">(${numFmt(val.v[0])}, ${numFmt(val.v[1])})</div>`;
     case "vec3f":
-      return `<div class="stack-val">(${fmt(val.v[0])}, ${fmt(val.v[1])}, ${fmt(val.v[2])})</div>`;
+      return `<div class="stack-val">(${numFmt(val.v[0])}, ${numFmt(val.v[1])}, ${numFmt(val.v[2])})</div>`;
     case "vec4f": {
       const r = Math.round(clamp01(val.v[0]) * 255);
       const g = Math.round(clamp01(val.v[1]) * 255);
       const b = Math.round(clamp01(val.v[2]) * 255);
-      return `<div class="stack-val"><span class="color-swatch" style="background:rgb(${r},${g},${b})"></span>(${fmt(val.v[0])}, ${fmt(val.v[1])}, ${fmt(val.v[2])})</div>`;
+      return `<div class="stack-val"><span class="color-swatch" style="background:rgb(${r},${g},${b})"></span>(${numFmt(val.v[0])}, ${numFmt(val.v[1])}, ${numFmt(val.v[2])})</div>`;
     }
   }
 }
